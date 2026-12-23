@@ -1,0 +1,46 @@
+# Built programs. helper\build.cmd makes them; they are never committed.
+/TalkMix.exe
+/bin/
+/dist/
+*.exe
+*.dll
+*.pdb
+*.xpi
+*.zip
+
+# Pictures and sounds. None belong in the source tree (the two icon.svg files are not matched by this).
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.wav
+*.mp3
+*.ogg
+*.oga
+*.opus
+*.m4a
+*.aac
+*.flac
+*.webm
+*.mp4
+
+# Data and logs
+node_modules/
+*.log
+*.tmp
+*.bak
+state.json
+defmic.json
+page.key
+window-profile/
+library/
+
+# Editor and system leftovers
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+desktop.ini
+.DS_Store

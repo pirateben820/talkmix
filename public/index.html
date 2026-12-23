@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TalkMix</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <img src="/icon.svg" alt="" width="26" height="26">
+  <h1>TalkMix</h1>
+  <span class="chip" id="chipMic">Microphone</span>
+  <span class="chip" id="chipSend">Virtual mic</span>
+  <span class="chip" id="chipDef" hidden></span>
+  <span class="chip" id="chipTap" hidden></span>
+</header>
+
+<div class="statusbar">
+  <span id="statusLine" role="status" data-state="bad">Starting…</span>
+  <button id="statusFix" hidden>Fix it</button>
+  <span class="spacer"></span>
+  <button id="helpBtn" class="ghost">Not heard?</button>
+  <button id="btnSettings" class="ghost">Devices &amp; setup</button>
+</div>
+
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section class="card" id="pads">
+    <div class="cardhead">
+      <h2>Sound pads</h2>
+      <input type="search" id="padSearch" placeholder="Search sounds" aria-label="Search sounds" title="Type part of a name. Enter plays the first one found. Press / to jump here." autocomplete="off" spellcheck="false">
+      <span class="spacer"></span>
+      <button id="padAdd">Add sounds</button>
+      <button id="padStop" class="danger">Stop all</button>
+    </div>
+    <div id="padGrid" class="padgrid"></div>
+    <p id="padNone" class="empty" role="status" hidden></p>
+    <p class="hint" id="padHint">Click a pad to play it. Right-click to stop it. The pencil edits name, colour, volume and hotkey. Drag a pad onto another to move it. You can also drop sound files here.</p>
+  </section>
+
+  <section class="card" id="mixer">
+    <div class="cardhead">
+      <h2><button type="button" class="fold" id="foldMixer" aria-expanded="true" aria-controls="mixerBody">Who hears what</button></h2>
+    </div>
+    <div id="mixerBody">
+    <div class="mixgrid">
+      <div></div><div class="colhead">They hear</div><div class="colhead">You hear</div>
+
+      <div class="rowname">
+        <strong>Your voice</strong>
+        <button id="micMute" class="tiny" aria-pressed="false">Mute</button>
+      </div>
+      <div class="cell"><input type="range" min="0" max="150" data-path="mic.vol" aria-label="Your voice, they hear"><output></output></div>
+      <div class="cell muted">not played back</div>
+
+      <div class="rowname"><strong>Sound pads</strong></div>
+      <div class="cell"><input type="range" min="0" max="150" data-path="pads.send" aria-label="Sound pads, they hear"><output></output></div>
+      <div class="cell"><input type="range" min="0" max="150" data-path="pads.mon" aria-label="Sound pads, you hear"><output></output></div>
+
+      <div class="rowname"><strong>Music</strong></div>
+      <div class="cell"><input type="range" min="0" max="150" data-path="music.send" aria-label="Music, they hear"><output></output></div>
+      <div class="cell"><input type="range" min="0" max="150" data-path="music.mon" aria-label="Music, you hear"><output></output></div>
+
+      <div class="rowname">
+        <strong id="tapName">Firefox</strong>
+        <label class="switch"><input type="checkbox" id="tapOn"><span></span></label>
+      </div>
+      <div class="cell"><input type="range" min="0" max="150" data-path="tap.send" aria-label="Program sound, they hear"><output></output></div>
+      <div class="cell muted" id="tapStatus">off</div>
+    </div>
+    <div class="meters">
+      <div class="meter"><span>Your voice</span><div class="bar"><i id="mMic"></i></div></div>
+      <div class="meter"><span>Going to them</span><div class="bar"><i id="mSend"></i></div></div>
+      <div class="meter"><span>In your ears</span><div class="bar"><i id="mMon"></i></div></div>
+    </div>
+    <div class="hearrow">
+      <button id="hearBtn" class="ghost">Hear what they hear</button>
+      <small>Records five seconds of what is being sent and plays it back to you only.</small>
+    </div>
+    </div>
+  </section>
+
+  <section class="card" id="musicCard">
+    <div class="cardhead">
+      <h2><button type="button" class="fold" id="foldMusic" aria-expanded="false" aria-controls="musicBody">Music</button></h2>
+      <span id="miniNow" class="mininow" hidden>
+        <button id="miniPlay" class="round small" aria-label="Pause">&#9208;</button>
+        <span id="miniTitle" class="title"></span>
+      </span>
+      <span class="spacer"></span>
+      <button id="musicAdd">Add music</button>
+    </div>
+    <div id="musicBody" hidden>
+    <div class="player">
+      <button id="mPrev" class="round" aria-label="Previous">&#9198;</button>
+      <button id="mPlay" class="round big" aria-label="Play">&#9654;</button>
+      <button id="mNext" class="round" aria-label="Next">&#9197;</button>
+      <div class="now">
+        <div id="mTitle" class="title">Nothing playing</div>
+        <div class="seekrow"><span id="mCur">0:00</span><input type="range" id="mSeek" min="0" max="1000" value="0" aria-label="Position"><span id="mDur">0:00</span></div>
+      </div>
+      <button id="mShuffle" class="tiny" aria-pressed="false">Shuffle</button>
+      <button id="mRepeat" class="tiny" aria-pressed="false">Repeat</button>
+    </div>
+    <ol id="trackList" class="tracks"></ol>
+    <p class="hint" id="musicHint">Add songs or drop files here. Double-click a song to play it. Drag a song to move it.</p>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<div id="startOverlay" class="overlay" hidden><button id="startBtn">Click to start audio</button></div>
+<div id="dupOverlay" class="overlay" hidden><p>TalkMix is already open in another window. Use that one. This window takes over by itself if the other one is closed.</p></div>
+
+<dialog id="dlgPad">
+  <form method="dialog">
+    <h3>Edit pad</h3>
+    <label>Name <input type="text" id="pName" maxlength="80"></label>
+    <div class="field">Colour <div id="pColors" class="swatches"></div></div>
+    <label>Volume <input type="range" id="pVol" min="0" max="150"></label>
+    <div class="field">Hotkey
+      <div class="hotrow">
+        <button type="button" id="pHot" class="hotbtn">None</button>
+        <button type="button" id="pHotClear" class="tiny">Clear</button>
+      </div>
+      <small id="pHotNote">Works while another program is in front. Not tried in full-screen games yet. Use a combination such as Ctrl+Alt+1, or a numpad or F key.</small>
+    </div>
+    <div class="field toolrow">
+      <span>For button tools (Stream Deck, Macro Deck…)</span>
+      <button type="button" id="pCopy" class="tiny" title="Copies what a button tool needs to play this pad: the address and the text to send">Copy</button>
+    </div>
+    <div class="dlgbtns">
+      <button type="button" id="pDelete" class="danger">Remove pad</button>
+      <span class="spacer"></span>
+      <button type="button" id="pCancel" class="ghost">Cancel</button>
+      <button type="button" id="pSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgSettings">
+  <form method="dialog">
+    <h3>Devices &amp; setup</h3>
+    <label>Your real microphone <select id="sMic"></select></label>
+    <label>Send the mix to (the virtual microphone) <select id="sSend"></select></label>
+    <div class="meter" id="farRow" hidden><span>Arriving at <b id="farName"></b></span><div class="bar"><i id="mFar"></i></div></div>
+    <label>Play pads and music for you on <select id="sMon"></select></label>
+    <label class="check"><input type="checkbox" id="sNs"> Clean up background noise on my voice</label>
+    <div class="field">Delay TalkMix adds to your voice: <b id="sDelay">not available</b>
+      <small id="sDelayNote"></small>
+    </div>
+    <label class="check"><input type="checkbox" id="sAuto"> Make TalkMix the Windows default microphone while it is open</label>
+    <small>Apps set to the "Default" microphone then hear the mix. Your normal microphone comes back when you close TalkMix.</small>
+    <label>Program whose sound can be sent <select id="sApp">
+      <option value="firefox">Firefox</option><option value="chrome">Chrome</option><option value="brave">Brave</option>
+      <option value="spotify">Spotify</option><option value="vlc">VLC</option>
+    </select></label>
+    <div class="field">Hotkey for "Stop all"
+      <div class="hotrow"><button type="button" id="sHot" class="hotbtn">None</button><button type="button" id="sHotClear" class="tiny">Clear</button></div>
+    </div>
+    <div class="field phone" id="phoneSec">
+      <strong>Phone remote</strong>
+      <label class="check"><span class="switch"><input type="checkbox" id="phoneOn"><span></span></span> Use my phone as a button pad</label>
+      <div id="phoneBox" hidden>
+        <p id="phoneErr" class="phoneerr" role="status" hidden></p>
+        <small id="phoneWait" hidden>Starting…</small>
+        <div id="phoneLive" hidden>
+          <p id="phonePaused" class="phoneerr" role="status" hidden></p>
+          <div class="phonerow">
+            <canvas id="phoneQr" width="185" height="185" role="img" aria-label="Square code for your phone's camera"></canvas>
+            <div class="phoneside">
+              <span>Code</span>
+              <b id="phoneCode"></b>
+              <button type="button" id="phoneNewCode" class="tiny">New code</button>
+              <span>Address</span>
+              <b id="phoneUrl"></b>
+            </div>
+          </div>
+          <small id="phoneHow">On your phone, open the camera and point it at the square, or type the address and the code. Your phone must be on the same Wi-Fi as this PC.</small>
+          <small>Windows may ask once about "Node.js JavaScript Runtime". That is TalkMix. Choose Allow.</small>
+          <small>Phone cannot open the page? Check it is on the same Wi-Fi as this PC. If it is, Windows is blocking it: in Windows Settings, under Network &amp; internet, set your Wi-Fi to "Private network".</small>
+          <small class="phonewarn">Only use this on your own home Wi-Fi: anyone on the same Wi-Fi could press your pads. Switch it off before you take this PC to another network.</small>
+        </div>
+        <label id="phoneAddrRow" hidden>Network <select id="phoneAddr"></select></label>
+        <div class="phonepaired">Paired phones
+          <ul id="phoneList"></ul>
+        </div>
+      </div>
+    </div>
+    <div class="setup">
+      <strong>How the other side hears you</strong>
+      <ol>
+        <li>TalkMix mixes your voice, pads, music and the sound of the program you chose into one stream.</li>
+        <li>That stream goes into a virtual audio cable ("CABLE Input").</li>
+        <li>The other end of the cable ("CABLE Output") is a microphone. While TalkMix is open it is the Windows default microphone, so an app set to "Default" hears the mix. In an app with its own microphone setting, pick "Default" or "CABLE Output".</li>
+        <li>Voice apps clean up microphones, and that removes music and pads. In Discord, under Voice &amp; Video, switch off Noise Suppression (Krisp), Echo Cancellation and Automatic Gain Control, and switch off "Automatically determine input sensitivity" with the slider all the way to the left. Other apps have the same kind of settings.</li>
+      </ol>
+    </div>
+    <div class="dlgbtns"><span class="spacer"></span><button value="close">Done</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgHelp">
+  <form method="dialog">
+    <h3>Friends cannot hear you?</h3>
+    <p class="helpnow" data-state="bad">What TalkMix sees right now: <span id="helpNow"></span></p>
+    <ol class="steps">
+      <li>Talk, and watch this meter. If it moves when you talk, your voice is reaching TalkMix.
+        <div class="meter"><span>Going to them</span><div class="bar"><i id="mHelp"></i></div></div>
+      </li>
+      <li>In your voice app, pick the microphone "Default" (or "CABLE Output").</li>
+      <li>Voice apps clean up microphones, and that removes music and pads. In Discord, under Voice &amp; Video, switch off Noise Suppression (Krisp), Echo Cancellation and Automatic Gain Control, and switch off "Automatically determine input sensitivity" with the slider all the way to the left. Or pick the "Studio" input profile there.</li>
+      <li>Listen to what goes out.
+        <button type="button" id="helpHear" class="ghost">Hear what they hear</button>
+        <small>Records five seconds of what is being sent and plays it back to you only.</small>
+      </li>
+      <li>Still not heard? Windows may have switched to another microphone.
+        <button type="button" id="helpFix">Fix my microphone</button>
+        <small>Makes TalkMix the Windows default microphone again.</small>
+        <small id="helpNote" role="status"></small>
+      </li>
+    </ol>
+    <div class="dlgbtns"><span class="spacer"></span><button value="close" autofocus>Done</button></div>
+  </form>
+</dialog>
+
+<audio id="music" preload="auto"></audio>
+<input type="file" id="filePick" multiple hidden accept=".mp3,.wav,.ogg,.oga,.opus,.m4a,.aac,.flac,.webm,.mp4,audio/*">
+<script src="/qr.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

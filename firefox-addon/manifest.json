@@ -1,0 +1,21 @@
+{
+  "manifest_version": 2,
+  "name": "TalkMix for Firefox",
+  "version": "1.0.0",
+  "description": "Send the sound of the sites you have open in Firefox into your microphone through TalkMix, and pick which tabs are heard.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "talkmix@local",
+      "strict_min_version": "115.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
+  "icons": { "48": "icon.svg", "96": "icon.svg" },
+  "permissions": ["tabs", "http://127.0.0.1/*"],
+  "browser_action": {
+    "default_title": "TalkMix",
+    "default_popup": "popup.html",
+    "default_icon": "icon.svg"
+  },
+  "background": { "scripts": ["background.js"] }
+}

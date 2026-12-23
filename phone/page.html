@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111317">
+<meta name="format-detection" content="telephone=no">
+<title>TalkMix</title>
+<!-- The phone remote's page. server.js reads this file once and serves it from memory.
+     It must stay ONE document: exactly one style block and one script block, written without
+     attributes (the server allows each by its hash), and no outside file of any kind. -->
+<style>
+:root { --bg: #111317; --card: #1a1d23; --line: #2a2f38; --text: #e8eaee; --dim: #9aa3b2; --accent: #4f8cff; --ok: #3fb96b; --warn: #f0a93b; --bad: #e5484d; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+header { padding: 12px 14px 4px; padding-top: calc(12px + env(safe-area-inset-top)); }
+h1 { margin: 0; font-size: 19px; font-weight: 650; }
+#status { margin: 6px 0 0; padding: 8px 10px; border-radius: 9px; background: #3a2e14; border: 1px solid #6b5420; color: #ffe2a8; font-size: 14px; }
+button, input { font: inherit; color: var(--text); touch-action: manipulation; }
+button { border: 0; border-radius: 10px; background: var(--accent); cursor: pointer; -webkit-user-select: none; user-select: none; }
+button:disabled { opacity: .5; }
+button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); -webkit-appearance: none; appearance: none; }
+
+#pair { flex: 1; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; max-width: 420px; width: 100%; margin: 0 auto; }
+#pair p { margin: 0; }
+#code { font-size: 30px; text-align: center; letter-spacing: .18em; font-variant-numeric: tabular-nums; min-height: 64px; }
+#pairBtn { min-height: 56px; font-size: 18px; font-weight: 600; }
+#pairMsg { color: #ffd4d6; min-height: 1.4em; }
+.dim { color: var(--dim); font-size: 14px; }
+.plain { padding: 14px; }
+
+#deck { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#top { padding: 8px 14px 0; }
+#grid { padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
+.pad { min-height: 84px; padding: 10px; display: flex; align-items: flex-start; text-align: left; background: var(--line); color: #fff; font-weight: 600; font-size: 16px; line-height: 1.2; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.pad span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; pointer-events: none; }
+.pad.light { color: #111317; text-shadow: none; }
+.pad:active { filter: brightness(1.15); }
+.pad.hit { animation: hit .45s ease-out; }
+.pad.no { animation: no .45s ease-out; }
+@keyframes hit { 0% { box-shadow: inset 0 0 0 4px #fff; transform: scale(.95); } 100% { box-shadow: inset 0 0 0 0 #fff; transform: none; } }
+@keyframes no { 0% { box-shadow: inset 0 0 0 4px var(--bad); } 30% { transform: translateX(-4px); } 60% { transform: translateX(4px); } 100% { box-shadow: inset 0 0 0 0 var(--bad); transform: none; } }
+#none { margin: 0; padding: 4px 14px 12px; }
+#foot { margin-top: auto; padding: 8px 14px 14px; text-align: center; }
+#forget { background: transparent; color: var(--dim); font-size: 14px; min-height: 44px; padding: 0 12px; text-decoration: underline; }
+
+#bar { position: -webkit-sticky; position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 10px 14px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+#bar button { min-height: 56px; }
+#bar .round { flex: 0 0 56px; width: 56px; padding: 0; border-radius: 50%; background: var(--line); display: flex; align-items: center; justify-content: center; }
+#bar .round svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+#stopAll { flex: 1; min-width: 0; background: #7a2327; color: #fff; font-weight: 650; font-size: 17px; }
+#bar button.hit { animation: glow .35s ease-out; }
+@keyframes glow { 0% { box-shadow: 0 0 0 4px #fff; } 100% { box-shadow: 0 0 0 0 #fff; } }
+#toast { position: fixed; left: 14px; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom)); padding: 12px 14px; border-radius: 10px; background: #3b1c1f; border: 1px solid #6e2c31; color: #ffd4d6; text-align: center; z-index: 5; }
+@media (max-width: 339px) { #grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>TalkMix</h1>
+  <p id="status" role="status" hidden></p>
+</header>
+
+<main id="pair" hidden>
+  <p><label for="code">Type the code shown in TalkMix on your PC</label></p>
+  <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="000000" aria-describedby="pairMsg">
+  <button id="pairBtn" type="button">Pair</button>
+  <p id="pairMsg" role="alert"></p>
+  <p class="dim">In TalkMix, open "Devices &amp; setup" and look under "Phone remote". This phone must be on the same Wi-Fi as the PC.</p>
+</main>
+
+<main id="deck" hidden>
+  <div id="top"><input id="q" type="search" placeholder="Search pads" aria-label="Search pads" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+  <div id="grid"></div>
+  <p id="none" class="dim" hidden></p>
+  <div id="foot"><button id="forget" type="button">Remove this phone</button></div>
+  <div id="bar">
+    <button id="mPrev" class="round" type="button" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
+    <button id="mToggle" class="round" type="button" aria-label="Play or pause the music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l9 7-9 7zM14 5h3v14h-3zM19 5h3v14h-3z"/></svg></button>
+    <button id="mNext" class="round" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+    <button id="stopAll" type="button">Stop all</button>
+  </div>
+</main>
+
+<div id="toast" role="alert" hidden></div>
+<noscript><p class="dim plain">This page needs JavaScript switched on.</p></noscript>
+
+<script>
+(function () {
+  'use strict';
+  // TalkMix's phone remote. It can do five things, all on the address this page came from:
+  // pair (POST /pair), list the pads (GET /pads), press (POST /cmd), and forget (POST /unpair).
+  // Every name is put on the page with textContent.
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'talkmix.phone.token';
+  var NET = 'Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi-Fi? If both are fine, point the camera at the square in TalkMix again.';
+  var mem = null;                 // the token, when this browser will not keep anything (some private tabs)
+  var padSig = null, pairing = false, loading = false, toastTimer = 0, forgetTimer = 0;
+  var linkCode = '';              // a code from the address that has not been used (this phone was paired already when it came)
+
+  function token() { try { return localStorage.getItem(KEY) || mem; } catch (e) { return mem; } }
+  function keep(t) { mem = t; try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY); } catch (e) { } }
+
+  // one request; gives { status, json }, or throws when TalkMix cannot be reached at all
+  async function api(method, path, body, noToken) {
+    var head = {}, t = token();
+    if (t && !noToken) head['X-TalkMix-Token'] = t;
+    if (body) head['Content-Type'] = 'application/json';
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = ctl ? setTimeout(function () { ctl.abort(); }, 6000) : 0;
+    var r, j = null;
+    try { r = await fetch(path, { method: method, headers: head, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'omit', signal: ctl ? ctl.signal : undefined }); }
+    finally { clearTimeout(timer); }
+    try { j = await r.json(); } catch (e) { }
+    return { status: r.status, json: j && typeof j === 'object' ? j : {} };
+  }
+
+  function status(text) { $('status').textContent = text || ''; $('status').hidden = !text; }
+  function toast(text) {
+    clearTimeout(toastTimer);
+    $('toast').textContent = text; $('toast').hidden = false;
+    toastTimer = setTimeout(function () { $('toast').hidden = true; }, 3500);
+  }
+  function flash(el, cls) {
+    el.classList.remove('hit', 'no'); void el.offsetWidth;      // start the animation again on a second quick press
+    el.classList.add(cls);
+    setTimeout(function () { el.classList.remove(cls); }, 500);
+  }
+
+  // ---- not paired ----
+  function showPair(msg) {
+    padSig = null; status('');
+    $('deck').hidden = true; $('toast').hidden = true; $('pair').hidden = false;
+    $('pairMsg').textContent = msg || '';
+  }
+  function myName() {
+    var u = navigator.userAgent || '';
+    if (/iPhone/.test(u)) return 'iPhone';
+    if (/iPad/.test(u)) return 'iPad';
+    if (/Android/.test(u)) return /Mobile/.test(u) ? 'Android phone' : 'Android tablet';
+    return 'Phone';
+  }
+  async function pair(code) {
+    if (pairing) return;
+    if (!/^\d{6}$/.test(code)) { $('pairMsg').textContent = 'The code is 6 digits.'; return; }
+    pairing = true; $('pairBtn').disabled = true; $('pairMsg').textContent = '';
+    try {
+      var r = await api('POST', '/pair', { code: code, name: myName() }, true);
+      if (r.status === 200 && typeof r.json.token === 'string') { keep(r.json.token); $('code').value = ''; showDeck(); refresh(); }
+      else { $('pairMsg').textContent = r.json.error || 'That did not work. Try again.'; $('code').value = ''; }
+    } catch (e) { $('pairMsg').textContent = NET; }
+    pairing = false; $('pairBtn').disabled = false;
+  }
+  // TalkMix no longer knows this phone
+  function removed() {
+    keep(null);
+    if (linkCode) { var c = linkCode; linkCode = ''; showPair(''); pair(c); }
+    else showPair('This phone was removed. Pair it again.');
+  }
+
+  // ---- paired ----
+  function showDeck() { $('pair').hidden = true; $('deck').hidden = false; }
+  function filter() {
+    var q = $('q').value.trim().toLowerCase(), shown = 0, all = $('grid').children;
+    for (var i = 0; i < all.length; i++) { var hit = !q || all[i].textContent.toLowerCase().indexOf(q) >= 0; all[i].hidden = !hit; if (hit) shown++; }
+    $('none').textContent = !all.length ? 'No pads yet. Add sounds in TalkMix on your PC.' : 'No pad has that name.';
+    $('none').hidden = shown > 0;
+  }
+  function render(d) {
+    var pads = Array.isArray(d.pads) ? d.pads : [];
+    status(d.open ? '' : "TalkMix's window is not open on your PC, so nothing will play.");
+    // the buttons are built again only when a pad changed, so a press is never lost to a refresh
+    var sig = JSON.stringify(pads);
+    if (sig === padSig) return;
+    padSig = sig;
+    var grid = $('grid'); grid.textContent = '';
+    pads.forEach(function (p) {
+      var b = document.createElement('button');
+      var nm = document.createElement('span');
+      nm.textContent = String(p.name);
+      b.type = 'button'; b.className = 'pad'; b.appendChild(nm);
+      var c = /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#3e63dd';
+      b.style.backgroundColor = c;
+      // dark writing on a light pad (yellow, orange, green), white on the others
+      var n = parseInt(c.slice(1), 16), lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+      if (lum > 125) b.classList.add('light');
+      b.onclick = function () { press(b, { type: 'play', id: p.id }); };
+      grid.appendChild(b);
+    });
+    filter();
+  }
+  async function refresh() {
+    if (loading || !token()) return;
+    loading = true;
+    try {
+      var r = await api('GET', '/pads');
+      if (r.status === 401) removed();
+      else if (r.status === 200) { linkCode = ''; render(r.json); }      // TalkMix knows this phone: a code from the address is not needed, and is forgotten
+      else status('TalkMix gave an answer this page does not understand. Load the page again.');
+    } catch (e) { if (token()) status(NET); }
+    loading = false;
+  }
+  async function press(el, cmd) {
+    flash(el, 'hit');
+    try {
+      var r = await api('POST', '/cmd', cmd);
+      if (r.status === 401) return removed();
+      if (r.status === 404) { flash(el, 'no'); toast('That pad is no longer in TalkMix.'); }
+      else if (r.status !== 200) { flash(el, 'no'); toast(r.json.error || 'That did not work.'); }
+    } catch (e) { flash(el, 'no'); toast(NET); }
+    refresh();
+  }
+
+  $('code').oninput = function () {
+    var v = this.value.replace(/\D/g, '').slice(0, 6);
+    if (v !== this.value) this.value = v;
+    if (v.length === 6) pair(v);
+  };
+  $('code').onkeydown = function (e) { if (e.key === 'Enter') pair(this.value); };
+  $('pairBtn').onclick = function () { pair($('code').value); };
+  $('q').oninput = filter;
+  $('stopAll').onclick = function () { press(this, { type: 'stopAll' }); };
+  $('mPrev').onclick = function () { press(this, { type: 'music', action: 'prev' }); };
+  $('mToggle').onclick = function () { press(this, { type: 'music', action: 'toggle' }); };
+  $('mNext').onclick = function () { press(this, { type: 'music', action: 'next' }); };
+  // asked twice, so a slip of the thumb does not unpair the phone
+  $('forget').onclick = async function () {
+    var b = this;
+    clearTimeout(forgetTimer);
+    if (!b.armed) { b.armed = true; b.textContent = 'Tap again to remove this phone'; forgetTimer = setTimeout(function () { b.armed = false; b.textContent = 'Remove this phone'; }, 4000); return; }
+    b.armed = false; b.textContent = 'Remove this phone';
+    try { await api('POST', '/unpair', {}); } catch (e) { toast(NET); return; }
+    keep(null); showPair('This phone is no longer paired.');
+  };
+
+  // A code in the address (from the square in TalkMix) pairs by itself. It is taken out of the
+  // address bar at once, so it is not kept in the history or shared by accident.
+  function fromLink() {
+    var m = /^#(\d{6})$/.exec(location.hash);
+    if (location.hash) try { history.replaceState(null, '', location.pathname); } catch (e) { }
+    return m ? m[1] : '';
+  }
+  function start(code) {
+    // Paired already: the code is kept only until TalkMix has answered. It is used if TalkMix no
+    // longer knows this phone (see removed), and dropped as soon as it does (see refresh).
+    if (token()) { linkCode = code; showDeck(); refresh(); }
+    else if (code) { showPair(''); $('code').value = code; pair(code); }
+    else showPair('');
+  }
+  start(fromLink());
+  // The square scanned again while this page is open: the browser then only changes the address, without loading the page anew.
+  window.addEventListener('hashchange', function () { var c = fromLink(); if (c) start(c); });
+
+  var seen = function () { return document.visibilityState !== 'hidden'; };
+  setInterval(function () { if (seen()) refresh(); }, 4000);
+  document.addEventListener('visibilitychange', function () { if (seen()) refresh(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Text files are kept with plain line ends, on every PC, so a line-end change never shows up as a change.
+* text=auto eol=lf
+
+# Windows batch files are checked out with Windows line ends.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Never treated as text.
+*.exe binary
+*.dll binary
+*.xpi binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.wav binary
+*.mp3 binary
