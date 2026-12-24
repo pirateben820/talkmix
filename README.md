@@ -31,7 +31,7 @@ The ready-made download is for trying TalkMix without building anything and with
 - **VB-CABLE is still needed.** It is never in the zip. You install it yourself, see "First sound in Discord".
 - **How to use it.** Right-click the zip and choose **Extract All**. Put the folder in a normal place, such as Documents or the Desktop, and not in Program Files. Then double-click `TalkMix.exe`. Do not start it from inside the zip. `START HERE.txt` in the folder is a short guide for someone who has never seen TalkMix.
 - **The Windows warning.** The two programs are not signed. The first time you start `TalkMix.exe`, Windows will probably show a blue box that says "Windows protected your PC". Click **More info** and then **Run anyway**. Only do that for a copy you got from someone you trust. If "Smart App Control" is switched on in Windows 11, Windows may refuse to start it at all. That was not tried.
-- **Where to get it.** There is no download page for it yet. You get the zip from someone who made it, or you make it yourself.
+- **Where to get it.** On the project's page on GitHub, under **Releases**. Or you make it yourself, the steps are just below.
 - **Sending it to someone.** The zip is about 34 MB and holds programs. Many mail services refuse a file like that. A sharing link or a USB stick works better. Send only the zip.
 - **Tried so far.** On a second PC the zip was unpacked and `TalkMix.exe` was started once, with no Node.js to be found on that PC except the one in the zip. The starter sounds were there. Not tried there: the window, the virtual cable, a call and the Windows warning.
 

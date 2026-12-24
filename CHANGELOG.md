@@ -1,6 +1,6 @@
 # Changes
 
-## After 0.1.0, not released yet
+## 0.1.1, early preview, the first ready-made download
 
 - Starter sounds and songs. The first time TalkMix starts it adds 8 sounds to the pads and 3 songs to Music, so a new deck is not empty. A deck that already exists is not changed.
 - They are made by code in the new `starter` folder when they are needed. No sound files, no samples and no recordings come with TalkMix for them. The first start takes a moment longer because of this.
