@@ -7,19 +7,47 @@ A soundboard for Windows. It mixes sound pads, a music player and the sound of o
 Early preview. Please read this before you try it.
 
 - Built and tried on one PC only: Windows 11, in English, with Microsoft Edge and Node.js 24.
-- There is no installer yet. You build two small helper programs yourself (one command, see below) and start TalkMix from its folder.
+- There is no installer. There are two ways to get TalkMix. One is a ready-made download: a zip that you unpack and start (see "Ready-made download"). The other is this source: you build two small helper programs yourself (one command, see "Build and start") and start TalkMix from its folder.
 - The programs are not signed, so Windows may warn when you start them. If "Smart App Control" is switched on in Windows 11, Windows may refuse to start programs that were built on your own PC. This was not tried.
-- Not proven yet: building from a downloaded zip on a second PC, hotkeys inside a full-screen game, a phone camera reading the square code, Windows 10, Windows in other languages, and the Windows Firewall question on a second PC.
+- Not proven yet: the ready-made download in real use on a second PC (it was unpacked and started there once, without the window, the virtual cable or a call), building from a downloaded zip on a second PC, hotkeys inside a full-screen game, Windows 10, Windows in other languages, and the Windows Firewall question on a second PC.
 - None of the button tools named below has been tried with TalkMix yet.
+- The starter sounds and songs were checked by numbers only (length, level, pitch). Nobody had listened to them when this was written.
 - TalkMix changes the Windows default microphone while it is open. Read "What TalkMix changes on your PC" first.
 
 ## What you need
 
 - Windows 10 or 11, 64-bit. (Only Windows 11 was tried.) Sending the sound of one program needs Windows 10 version 2004 or newer.
-- Node.js 22 or newer. Get the Windows Installer (the version marked LTS) from nodejs.org and install it with the choices it suggests. TalkMix needs no extra packages.
+- Node.js 22 or newer, but only when you build TalkMix yourself. The ready-made download brings its own copy of Node.js. To build it yourself, get the Windows Installer (the version marked LTS) from nodejs.org and install it with the choices it suggests. TalkMix needs no extra packages.
 - Microsoft Edge, which comes with Windows. TalkMix's window is an Edge window. If Edge is missing, TalkMix looks for Chrome and then Brave. If it finds none of them, the page opens in your default browser, where sending into the cable may not work.
-- VB-CABLE, a virtual audio cable. It is donationware by VB-Audio, from www.vb-cable.com, and a separate program that is not part of TalkMix. Installing it needs administrator rights and a restart. "First sound in Discord" below says how.
+- VB-CABLE, a virtual audio cable. It is donationware by VB-Audio, from https://vb-audio.com/Cable/, and a separate program that is not part of TalkMix. Installing it needs administrator rights and a restart. "First sound in Discord" below says how.
 - Optional: Firefox 115 or newer for the add-on, and a phone on the same Wi-Fi for the phone remote.
+
+## Ready-made download
+
+The ready-made download is for trying TalkMix without building anything and without installing Node.js. It is one zip file, `TalkMix-<version>-windows.zip`.
+
+- **What is in it.** The whole source (every file of this folder), the two built programs `TalkMix.exe` and `bin\tmhelper.exe`, and a folder `node` with a copy of Node.js.
+- **Node.js comes with it.** `TalkMix.exe` uses the Node.js in the folder `node` next to it. When there is no such folder, or the Node.js in it cannot be started, it looks for a Node.js that is installed on the PC. `node\node.exe` is the unchanged program from nodejs.org. `node\VERSION.txt` says which version it is, and `node\LICENSE` is its licence. Node.js is a separate program and not part of TalkMix.
+- **VB-CABLE is still needed.** It is never in the zip. You install it yourself, see "First sound in Discord".
+- **How to use it.** Right-click the zip and choose **Extract All**. Put the folder in a normal place, such as Documents or the Desktop, and not in Program Files. Then double-click `TalkMix.exe`. Do not start it from inside the zip. `START HERE.txt` in the folder is a short guide for someone who has never seen TalkMix.
+- **The Windows warning.** The two programs are not signed. The first time you start `TalkMix.exe`, Windows will probably show a blue box that says "Windows protected your PC". Click **More info** and then **Run anyway**. Only do that for a copy you got from someone you trust. If "Smart App Control" is switched on in Windows 11, Windows may refuse to start it at all. That was not tried.
+- **Where to get it.** There is no download page for it yet. You get the zip from someone who made it, or you make it yourself.
+- **Sending it to someone.** The zip is about 34 MB and holds programs. Many mail services refuse a file like that. A sharing link or a USB stick works better. Send only the zip.
+- **Tried so far.** On a second PC the zip was unpacked and `TalkMix.exe` was started once, with no Node.js to be found on that PC except the one in the zip. The starter sounds were there. Not tried there: the window, the virtual cable, a call and the Windows warning.
+
+To make the zip yourself:
+
+1. Build the two programs, see "Build and start".
+2. Get the licence text of Node.js: the file `LICENSE` from the Node.js source of the same version as your Node.js (`node --version` shows it; the source is at github.com/nodejs/node). Save it anywhere.
+3. In a terminal in the TalkMix folder, run `node helper\pack.js --out dist --node-licence <the file you saved>`.
+
+The script copies every file of this folder, the two built programs and the Node.js that runs it into `dist\TalkMix-<version>`, and zips that folder with the `tar.exe` that comes with Windows. It leaves out data files, logs, pictures, sounds, every program other than the two it needs, and an earlier download that was unpacked in the folder. At the end it prints where the zip is, its size and its SHA-256, every file it packed and everything it left out. Read that list before you send the zip to anyone: a note or another file of yours that lies in the folder is packed too.
+
+Use a folder of its own for `--out`, such as `dist`. A zip and a folder from an earlier run are replaced only at the very end, when the new ones are complete.
+
+It refuses, and says why, when a built program is missing or older than its source, when the licence text is missing, when `node.exe` does not carry a valid signature of the OpenJS Foundation (which signs Node.js), when `--out` is a folder of the source that holds other files, or when it finds the name of your user folder, your sign-in name or the name of your PC in a file. `--node <path to node.exe>` packs another Node.js than the one that runs the script.
+
+The script cannot tell which version of Node.js a licence text belongs to. It only checks that the file starts like Node's licence. Make sure yourself that you give it the file of the right version.
 
 ## Build and start
 
@@ -29,25 +57,42 @@ Early preview. Please read this before you try it.
 
 Closing the window quits TalkMix a few seconds later.
 
-`node server.js` in a terminal starts it too. Without `bin\tmhelper.exe` the window still works, but there are no hotkeys, no program sound, and the Windows default microphone is left alone.
+`node server.js` in a terminal starts it too (in the ready-made download, where Node.js is not installed: `node\node.exe server.js`). Without `bin\tmhelper.exe` the window still works, but there are no hotkeys, no program sound, and the Windows default microphone is left alone.
 
 If `TalkMix.exe` shows a message instead of the window:
 
-- "TalkMix needs Node.js and could not start it": Node.js is not installed, or `node` is not found. Install it from nodejs.org (see "What you need") and try again.
-- "Another program is using port 38917": close that program and try again.
-- "server.js is missing next to TalkMix.exe": the files were separated. Keep `TalkMix.exe`, `server.js`, `public`, `phone` and `bin` in one folder.
+- "TalkMix could not start, because it could not start Node.js": in the ready-made download, the folder `node` is missing or damaged. Unpack the whole zip again. In a copy you built yourself, Node.js is not installed or `node` is not found. Install it from nodejs.org (see "What you need") and try again.
+- "Another program on this PC is already using port 38917": close that program and try again. If you do not know which program it is, restart the PC.
+- "TalkMix cannot start, because its other files are not next to TalkMix.exe (server.js is missing)": TalkMix.exe was started from inside the zip, or the files were separated. Unpack the whole zip first. Keep `TalkMix.exe`, `server.js`, `public`, `phone`, `starter` and `bin` in one folder (and `node`, in the ready-made download).
+- "TalkMix was started from inside the zip file" or "This TalkMix folder is not complete": the same answer. Unpack the whole zip into a normal folder and start `TalkMix.exe` there.
+- "TalkMix stopped as soon as it started": tell the person who gave you TalkMix, with the number in the message. If the message also says that the Node.js in the folder `node` could not be started, unpack the whole zip again into a new folder.
+
+## The starter sounds
+
+The first time TalkMix starts, it adds a small starter set, so that the pads and the music list are not empty: 8 short sounds on the pads (Ding, Wrong, Ta-da, Ba-dum tss, Air horn, Sad trombone, Boing and Laser) and 3 songs in Music (Button Parade, Lamplight Drift and Lobby Lemonade).
+
+- **Made by code.** No sound file comes with TalkMix for them. The code in the `starter` folder works them out on your PC, so the first start takes a moment longer (about a second on the PC TalkMix was built on). Nothing is downloaded. After that they are ordinary sound files in `%APPDATA%\TalkMix\library`, about 21 MB together.
+- **The first time only.** "The first time" means that TalkMix finds no settings file in `%APPDATA%\TalkMix`. A deck that already exists is never changed when TalkMix starts.
+- **Removing one.** Remove a starter sound like any other: the pencil on the pad and then **Remove pad**, or the cross next to a song. Its file is deleted too.
+- **Getting them back.** Open **Devices & setup** and press **Add the starter sounds**. The ones that are missing come back, at the end of the list. One that is still there is not added a second time, also when you gave it another name or colour. If a starter sound is still in the list but its file was lost, the button gives it its sound back. The same button is offered wherever the pads or the music list are empty.
+- **Where they come from.** The TalkMix authors wrote them as code. There are no samples and no recordings in them, and the songs are not based on existing tunes. More in [CREDITS.md](CREDITS.md).
+- **Not listened to yet.** They were checked by numbers only (length, level, pitch). When this was written, nobody had heard them.
 
 ## First sound in Discord
 
 Windows has no built-in way for a program to pretend to be a microphone. TalkMix sends its mix into a virtual cable, and Discord or your game listens to the other end of that cable.
 
-1. Install VB-CABLE: download the zip from www.vb-cable.com and extract it (right-click, **Extract All**). In the extracted folder, right-click `VBCABLE_Setup_x64.exe`, choose **Run as administrator** and install the driver. Then restart the PC. It adds "CABLE Input" and "CABLE Output".
+1. Install VB-CABLE: download the zip from https://vb-audio.com/Cable/ and extract it (right-click, **Extract All**). In the extracted folder, right-click `VBCABLE_Setup_x64.exe` and choose **Run as administrator**. Windows asks whether the program may make changes: choose **Yes**. Install the driver. Then restart the PC. It adds "CABLE Input" and "CABLE Output".
 2. After the restart, open Windows Settings > System > Sound. Make sure Output is your speakers or headphones and Input is your real microphone. Installing the cable can change both, and then you hear nothing.
 3. Start TalkMix. It finds "CABLE Input" by itself. The chips at the top get green dots: one says "Mic: " and the name of your microphone, one starts with "Sending to: CABLE Input", and one says "Windows microphone: TalkMix".
-4. Press **Add sounds** and pick a sound file (mp3, wav, ogg, m4a, flac or opus), or drop files onto the pads.
-5. In Discord, under Voice & Video, leave the input device on "Default" or set it to **CABLE Output**.
-6. In the same place, switch off Noise Suppression (Krisp), Echo Cancellation and Automatic Gain Control, and switch off "Automatically determine input sensitivity" with the slider all the way to the left. Otherwise Discord filters the pads and music out. Other voice apps have the same kind of settings.
-7. Click the pad.
+4. The pads already hold the starter sounds. To add your own, press **Add sounds** and pick a sound file (mp3, wav, ogg, m4a, flac or opus), or drop files onto the pads.
+5. In Discord, click the gear next to your name and open Voice & Video. Leave the input device on "Default". That is the easy way: Discord then hears TalkMix while TalkMix is open, and your normal microphone when it is closed. Only set it to **CABLE Output** if "Default" does not work.
+6. In the same place, switch off Noise Suppression (Krisp), Echo Cancellation and Automatic Gain Control, and switch off "Automatically determine input sensitivity" with the slider all the way to the left. Otherwise Discord filters the pads and music out. If Discord shows a choice called "Input Profile", you can pick "Studio" there instead of the three switches. Other voice apps have the same kind of settings.
+7. Click a pad.
+
+These Discord settings stay as you set them, also when TalkMix is closed. Your microphone is then always open in Discord calls, and Discord does not clean up its sound. To have Discord as it was, switch them back on. If you chose "CABLE Output" there, nobody in a call hears you while TalkMix is closed, until you set the input device back to "Default" or to your microphone.
+
+Use headphones if you can. With loudspeakers, your microphone also picks up what the others say and what the pads play, and with echo cancellation switched off the others may hear themselves.
 
 If the other side hears nothing, press **Not heard?** in TalkMix. It shows what TalkMix sees and what to check. **Hear what they hear** records five seconds of what is being sent and plays it back to you only.
 
@@ -62,7 +107,7 @@ TalkMix looks for the cable and for your microphone by their English names ("CAB
 - **The Windows default microphone.** While TalkMix is open and sending into the virtual cable, it makes "CABLE Output" the Windows default microphone, and takes it back if Windows or you change it. Every app left on "Default" then hears the mix, work calls too. When you close TalkMix it puts your old microphone back. You can switch this off under **Devices & setup**. If the PC loses power or TalkMix is ended by force, "CABLE Output" can stay the default and every app hears silence: start TalkMix once and close it, or choose your microphone again in Windows Settings > System > Sound > Input. This uses a part of Windows that Microsoft does not document, so a Windows update could stop it working.
 - **Hotkeys.** Hotkeys are system-wide: while TalkMix is running, a key you give to a pad is taken away from every other program and game. They are released when TalkMix closes.
 - **Your microphone.** TalkMix keeps your microphone open for as long as its window is open. Your voice is mixed on this PC and goes only to the device the mix is sent to, normally the virtual cable. TalkMix does not save it to disk. ("Hear what they hear" keeps five seconds in memory, plays them back to you and drops them.)
-- **A folder.** TalkMix keeps everything in `%APPDATA%\TalkMix`: your settings, copies of the sounds you added, and the profile of its Edge window.
+- **A folder.** TalkMix keeps everything in `%APPDATA%\TalkMix`: your settings, copies of the sounds you added, the starter sounds, and the profile of its Edge window.
 - **The window.** TalkMix's window is Microsoft Edge running with its own separate profile, kept in `%APPDATA%\TalkMix\window-profile`. Your normal Edge, its history and its passwords are not used. Edge itself may still contact Microsoft from that profile, as Edge always does. In Task Manager you see Node.js, tmhelper and a Microsoft Edge window.
 - **Two ports.** TalkMix listens on port 38917, on this PC only. The phone remote, when you switch it on, listens on port 38918 on your home network.
 - **Nothing else.** TalkMix installs no driver and no service, and does not start with Windows. VB-CABLE is a driver, and you install and remove that yourself.
@@ -74,7 +119,7 @@ TalkMix looks for the cable and for your microphone by their English names ("CAB
 - **Hotkeys**: letters, digits and other typing keys need Ctrl, Alt or Win beside them. F keys (F1 to F24) and the numpad can be used alone.
 - **Music**: a playlist with seek, shuffle and repeat.
 - **Program sound**: the last row in "Who hears what". It is named after the program (Firefox at first) and has a switch. When switched on, everything that program plays goes into your outgoing mix. Firefox is the default; Chrome, Brave, Spotify or VLC can be picked under **Devices & setup**. You keep hearing it as normal. It is off again every time TalkMix starts.
-- **Devices & setup**: pick microphone and devices, set a "Stop all" hotkey, switch on the phone remote.
+- **Devices & setup**: pick microphone and devices, set a "Stop all" hotkey, switch on the phone remote, and add the starter sounds again.
 
 Everyone who hears your microphone hears everything that program plays, including other people's voices if it is a call or a stream. Ask them first: passing on or recording people without their consent is against the law in some places. The same goes for music and clips you do not have the rights to. You are responsible for what you send.
 
@@ -127,13 +172,13 @@ The other way is a web request. The button tool must be able to send a POST requ
 
 Your phone can be a button pad for TalkMix. Nothing is installed on the phone: it opens a page that TalkMix itself serves. It is off until you switch it on.
 
-1. In TalkMix open **Devices & setup** and switch on **Use my phone as a button pad**. Windows may ask once about "Node.js JavaScript Runtime". That is TalkMix. Choose **Allow**. This lets every Node.js program on this PC accept connections on private networks, not only TalkMix.
+1. In TalkMix open **Devices & setup** and switch on **Use my phone as a button pad**. Windows may ask once about "Node.js JavaScript Runtime". That is TalkMix. Choose **Allow**. If Windows shows boxes for kinds of network, tick private networks only. When Node.js is installed on the PC, this lets every Node.js program on this PC accept connections on private networks, not only TalkMix. In the ready-made download, the question is about the copy of Node.js in TalkMix's own folder.
 2. On your phone, open the camera and point it at the square, or type the address and then the 6-digit code. Your phone must be on the same Wi-Fi as this PC.
 3. The phone shows your pads as big buttons. Tap one to play it. **Stop all** and the music buttons (previous, play or pause, next) are at the bottom.
 
 - The link between phone and PC is not encrypted. Anyone who can listen on that Wi-Fi can copy your phone's key and press your pads until you remove that phone in TalkMix. Use it only on a home Wi-Fi you trust, never on a work, school, hotel or cafe network.
 - Switch it off when you do not need it, and before you take the PC anywhere else. Once on, it starts by itself every time TalkMix starts on a network that looks like that one (see below).
-- Phone cannot open the page? Check that it is on the same Wi-Fi as the PC (not on mobile data, and not on a "guest" Wi-Fi). If it is, Windows is blocking it. In Windows Settings, under Network & internet, open your Wi-Fi and set it to "Private network". If that does not help, search Windows for "Allow an app through Windows Firewall" and tick the boxes for "Node.js JavaScript Runtime".
+- Phone cannot open the page? Check that it is on the same Wi-Fi as the PC (not on mobile data, and not on a "guest" Wi-Fi). Switch mobile data off on the phone, and switch off a VPN on the phone: with either of them the phone can say that the site cannot be reached. If all that is right, Windows is blocking it. In Windows Settings, under Network & internet, open your Wi-Fi and set it to "Private network". If that does not help, search Windows for "Allow an app through Windows Firewall" and tick the boxes for "Node.js JavaScript Runtime".
 - A code works once, and for five minutes. **New code** makes another one. After five wrong codes in a row, pairing pauses for a minute, the next time for two, and the third time until you press **New code**. TalkMix's window says so when that happens. If it was not you, someone on your Wi-Fi is guessing codes: switch the phone remote off.
 - Up to 8 phones can be paired. **Remove** next to a phone in TalkMix unpairs it; so does "Remove this phone" on the phone. The list shows when each phone was paired and when it was last used, so you can tell which ones to remove. A paired phone stays paired until it is removed.
 - If the phone stops reaching TalkMix after the PC or the router was restarted, point the camera at the square again. The PC may have been given a new address, and the phone's browser treats that as a new place. The phone's old line in the list can then be removed.
@@ -149,7 +194,7 @@ Your phone can be a button pad for TalkMix. Nothing is installed on the phone: i
 - **What add-ons may still do.** That short list holds for add-ons that have no access to TalkMix's address. An add-on that has been given access to 127.0.0.1 (as TalkMix's own add-on has) or to all websites can get round it, for example by opening TalkMix's page in a tab and working through that page. It can then do everything the window can, including seeing where your sound files are. TalkMix cannot prevent this, so only install add-ons you trust.
 - **The phone remote is not encrypted.** See "Phone remote" above.
 - **No internet.** TalkMix does not send anything to the internet: no updates, no statistics, no account. The only thing it opens to other devices is the phone remote, and only while you have switched that on.
-- **Unsigned programs.** `TalkMix.exe` and `bin\tmhelper.exe` are small C# programs that you build from the `helper` folder. They are not signed, so Windows may warn when you start them.
+- **Unsigned programs.** `TalkMix.exe` and `bin\tmhelper.exe` are small C# programs built from the `helper` folder, by you or by whoever made your ready-made download. They are not signed, so Windows may warn when you start them, and Windows cannot tell you who made them. Use a ready-made download only when you trust the person you got it from.
 
 More detail, and how to report a problem: [SECURITY.md](SECURITY.md).
 
@@ -158,8 +203,9 @@ More detail, and how to report a problem: [SECURITY.md](SECURITY.md).
 - `server.js` (Node.js, no packages): settings, sound library, hotkeys, and the link to the add-on. It listens on 127.0.0.1:38917 only.
 - `public\`: the window. The mixing is done here with Web Audio, in a Microsoft Edge app window.
 - `phone\`: the phone remote's page (`page.html`) and the rules for which network address it may use (`addr.js`). While the phone remote is switched on, a second, much smaller server listens on port 38918.
-- `helper\`: the source of two small programs, built with `helper\build.cmd`. `bin\tmhelper.exe` captures the sound of one program, registers the system-wide hotkeys, and switches the Windows default microphone. `TalkMix.exe` starts the server without a terminal window.
+- `helper\`: the source of two small programs, built with `helper\build.cmd`. `bin\tmhelper.exe` captures the sound of one program, registers the system-wide hotkeys, and switches the Windows default microphone. `TalkMix.exe` starts the server without a terminal window, with the Node.js in the folder `node` next to it when there is one. `helper\pack.js` makes the ready-made download.
 - `firefox-addon\`: the Firefox add-on.
+- `starter\`: the code that makes the starter sounds and songs. There are no sound files in it. TalkMix needs this folder next to `server.js` to add them.
 - `test\`: the tests.
 
 ## Tests
@@ -173,8 +219,9 @@ Touch nothing of yours (own ports, a throwaway data folder, no sound):
 - `node test\defmic-guard-test.js`: the default-microphone guard, with a stand-in for the helper whose "Windows" is a file.
 - `node test\gate-test.js`: who may ask TalkMix for what (its own window, a program on this PC, a browser add-on, a web page), with the same stand-in.
 - `node test\phone-test.js`: the phone remote and the commands for button tools, on 127.0.0.1 only. Needs Edge or Brave, used hidden as the phone.
+- `node test\starter-test.js`: the starter sounds and songs. Every one is made and checked by numbers (nothing is played). A first start adds them once, the button brings back only what is missing, and a browser add-on or a web page cannot ask for them. The last part presses the button on TalkMix's page in a hidden Edge or Brave; without one, that part is skipped.
 
-`npm test` runs these five, one after the other.
+`npm test` runs these six, one after the other.
 
 The tests below use the built helper: run `helper\build.cmd` first.
 
@@ -190,19 +237,21 @@ Use your real devices. Never run these during a call:
 - `node test\cable-test.js`: makes the cable the Windows default microphone for a few seconds and sends a tone into it. Needs VB-CABLE.
 - `node test\live-check.js`: drives the TalkMix that is running, and plays your own first pad and a song.
 
-`test\shot.js` is not a test: it takes a picture of the window with made-up sounds.
+`test\shot.js` is not a test: it takes a picture of the window with made-up sounds (or with the starter sounds, when `TALKMIX_SHOT_DECK=starter` is set).
 
 ## Removing TalkMix
 
-1. Close TalkMix.
-2. Delete its folder, and delete `%APPDATA%\TalkMix`.
-3. If you allowed the phone remote: search Windows for "Allow an app through Windows Firewall" and remove the "Node.js JavaScript Runtime" lines, unless another program of yours needs them.
+1. Close TalkMix and wait ten seconds. It quits a few seconds after its window closes, and puts your old default microphone back.
+2. Delete its folder, and delete `%APPDATA%\TalkMix`. If Windows says that a file is in use, wait a little and try again.
+3. If you allowed the phone remote: search Windows for "Allow an app through Windows Firewall" and remove the "Node.js JavaScript Runtime" lines, unless another program of yours needs them. (With the ready-made download, the line is for the Node.js that was in TalkMix's folder.)
 4. If you loaded the add-on, remove it in Firefox under Add-ons and themes.
-5. Uninstall VB-CABLE if you no longer want it.
+5. Uninstall VB-CABLE if you no longer want it. This was not tried, so the exact steps are not written here. Keep the unpacked VB-CABLE folder: the setup program in it is most likely also the one that removes the driver. Its maker, VB-Audio, can tell you how.
+6. Put your voice app back as it was. In Discord, under Voice & Video, switch back on what you switched off for TalkMix, and set the input device back to "Default" or to your microphone if you chose "CABLE Output".
 
 ## Credits and licence
 
 - The code was written with the help of an AI coding assistant.
 - Credits and names that belong to others: [CREDITS.md](CREDITS.md). TalkMix is not connected with or approved by the maker of any product named here.
 - Changes: [CHANGELOG.md](CHANGELOG.md).
+- The ready-made download also holds Node.js. It is a separate program by its own authors, under its own licence (`node\LICENSE` in the download). It is not part of TalkMix and not under TalkMix's licence.
 - Licence: GNU General Public License, version 3 (GPL-3.0-only). The full text is in [LICENSE](LICENSE). Copyright (C) 2026 the TalkMix authors. TalkMix is free software: you may use, share and change it under the terms of that licence. It comes with no warranty of any kind.

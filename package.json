@@ -8,11 +8,12 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node test/qr-test.js && node test/sleep-test.js && node test/defmic-guard-test.js && node test/gate-test.js && node test/phone-test.js",
+    "test": "node test/qr-test.js && node test/sleep-test.js && node test/defmic-guard-test.js && node test/gate-test.js && node test/phone-test.js && node test/starter-test.js",
     "test:qr": "node test/qr-test.js",
     "test:sleep": "node test/sleep-test.js",
     "test:defmic-guard": "node test/defmic-guard-test.js",
     "test:gate": "node test/gate-test.js",
-    "test:phone": "node test/phone-test.js"
+    "test:phone": "node test/phone-test.js",
+    "test:starter": "node test/starter-test.js"
   }
 }

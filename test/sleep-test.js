@@ -15,7 +15,7 @@ const alive = () => new Promise(res => http.get(`http://127.0.0.1:${PORT}/api/st
 
 (async () => {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: data, TALKMIX_NO_WINDOW: '1', TALKMIX_NO_DEFMIC: '1' }), stdio: util.OWN_STDIO, windowsHide: true,
+    env: Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: data, TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1', TALKMIX_NO_DEFMIC: '1' }), stdio: util.OWN_STDIO, windowsHide: true,
   });
   const own = util.ownPort(server, PORT);
   let exited = false; server.on('exit', () => { exited = true; });

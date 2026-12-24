@@ -29,6 +29,7 @@ const helperCmd = args => /\.js$/i.test(HELPER) ? [process.execPath, [HELPER, ..
 const NO_WINDOW = !!process.env.TALKMIX_NO_WINDOW;
 const KEEP_ALIVE = !!process.env.TALKMIX_KEEP_ALIVE;
 const NO_DEFMIC = !!process.env.TALKMIX_NO_DEFMIC;        // tests: never touch the Windows default microphone
+const NO_STARTER = process.env.TALKMIX_NO_STARTER === '1';   // tests: a first start does not add the starter sounds by itself
 const DEFMIC_FILE = path.join(DATA, 'defmic.json');
 const DEFMIC_CHECK_MS = Math.max(100, +process.env.TALKMIX_DEFMIC_CHECK_MS || 5000);   // how often the default microphone is looked at
 const HELPER_WAIT_MS = Math.max(200, +process.env.TALKMIX_HELPER_WAIT_MS || 4000);     // a helper that has not answered by then is ended
@@ -226,6 +227,9 @@ const patchRule = k => Object.prototype.hasOwnProperty.call(PATCHABLE, k) ? PATC
 const phoneName = s => String(typeof s === 'string' ? s : '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Phone';
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Sound';
 const newId = () => crypto.randomBytes(6).toString('hex');
+// A pad or a song that came from the starter set carries "starter": the key of that starter sound (see the
+// "starter" folder). It is how TalkMix knows which ones are in the deck. Short, and small letters, digits and dashes only.
+const STARTER_KEY = /^[a-z0-9-]{1,40}$/;
 const findItem = id => state.pads.items.find(p => p.id === id) || state.music.items.find(p => p.id === id);
 const inLib = file => path.resolve(file).toLowerCase().startsWith(LIB.toLowerCase() + path.sep);
 
@@ -240,6 +244,8 @@ function mergeState(saved) {
   }
   const okItem = x => x && typeof x === 'object' && typeof x.id === 'string' && typeof x.file === 'string' && typeof x.name === 'string';
   for (const kind of ['pads', 'music']) d[kind].items = Array.isArray(d[kind].items) ? d[kind].items.filter(okItem) : [];
+  // the starter mark is kept only when it is a key as TalkMix writes them; anything else is dropped (the sound stays)
+  for (const x of [...d.pads.items, ...d.music.items]) if ('starter' in x && !(typeof x.starter === 'string' && STARTER_KEY.test(x.starter))) delete x.starter;
   for (const p of d.pads.items) {
     if (p.hotkey === undefined || !hotkey(p.hotkey)) { if (p.hotkey) keysDropped++; p.hotkey = null; }
     if (!num(0, 1.5)(p.vol)) p.vol = 1;
@@ -278,6 +284,15 @@ function loadState() {
   }
   return defaults();
 }
+// A first start: this data folder has no settings file, no backup of one, and no settings file that was set aside
+// because it could not be read (loadState() above gives such a file the name state.unreadable-<time>.json and
+// leaves it in the folder). So a deck whose settings were lost that way is an existing deck, not a first
+// start: at this start and at every later one.
+function firstStart() {
+  if (fs.existsSync(STATE_FILE) || fs.existsSync(STATE_FILE + '.bak')) return false;
+  try { return !fs.readdirSync(DATA).some(f => /^state\.unreadable-\d+\.json$/.test(f)); } catch { return false; }
+}
+const FIRST_START = firstStart();      // looked at before the settings are read
 state = loadState();
 rt.keysDropped = keysDropped;
 
@@ -286,6 +301,79 @@ function addItem(kind, name, file) {
   if (kind === 'pads') { item.color = COLORS[state.pads.items.length % COLORS.length]; item.vol = 1; item.hotkey = null; }
   state[kind].items.push(item);
   return item;
+}
+
+// ---------- starter set ----------
+// The sounds and songs a new deck begins with. They are not shipped as sound files: the code in the "starter"
+// folder makes them, here on this PC, and they are then kept in the library like any sound that was added.
+// addStarter() adds every starter sound that is not in the deck (no pad and no song carries its key) and gives
+// back how many came: { pads, music }. One that is there is never added a second time; one that was removed
+// comes back. One that is there but has lost its sound file gets a new file: the pad or song stays as it is
+// (its place, name, colour and hotkey) and is counted too. Either all of this is done or, when something goes
+// wrong, none of it: the deck is only changed after every file is written. Two calls never run at the same
+// time (the second would add them twice).
+let starterBusy = Promise.resolve();
+function addStarter() {
+  const run = starterBusy.then(addStarterNow);
+  starterBusy = run.catch(() => { });
+  return run;
+}
+async function addStarterNow() {
+  const starter = require('./starter');      // loaded when first needed: a copy without the folder still starts
+  const all = starter.list(), known = new Set(all.map(e => e.key));
+  const have = new Set([...state.pads.items, ...state.music.items].map(x => x.starter));
+  const want = all.filter(e => !have.has(e.key));
+  // in the deck, but the sound file is gone: [the list it is in, the pad or song]
+  const lost = ['pads', 'music'].flatMap(kind => state[kind].items.filter(x => known.has(x.starter) && !fs.existsSync(x.file)).map(x => [kind, x]));
+  const added = { pads: 0, music: 0 };
+  if (!want.length && !lost.length) return added;
+  const keys = [...want.map(e => e.key), ...lost.map(([, x]) => x.starter)];      // one file each, in this order
+  const files = [];
+  try {
+    const wavs = await makeStarter([...new Set(keys)]);
+    for (const key of keys) {
+      const file = path.join(LIB, newId() + '.wav');
+      files.push(file);
+      await fs.promises.writeFile(file, wavs.get(key));
+    }
+  } catch (err) {
+    for (const f of files) try { fs.unlinkSync(f); } catch { }      // nothing half-made stays behind
+    throw err;
+  }
+  want.forEach((e, i) => {
+    const item = addItem(e.kind, e.name, files[i]);
+    item.starter = e.key;
+    if (e.kind === 'pads' && /^#[0-9a-f]{6}$/i.test(e.color || '')) item.color = e.color;
+    added[e.kind]++;
+  });
+  lost.forEach(([kind, x], i) => {
+    const file = files[want.length + i];
+    if (!state[kind].items.includes(x)) { try { fs.unlinkSync(file); } catch { } return; }      // removed while its sound was being made
+    x.file = file;
+    added[kind]++;
+  });
+  changed();
+  return added;
+}
+// What the page is told when the starter sounds could not be added. Plain words, and never a folder path
+// (the details go to the console).
+function starterError(e) {
+  const head = 'The starter sounds could not be added. ';
+  if ((e && e.code === 'MODULE_NOT_FOUND') || !fs.existsSync(path.join(ROOT, 'starter', 'index.js'))) return head + 'The "starter" folder of TalkMix is missing or not complete. Put it back next to server.js, then try again.';
+  if (e && typeof e.syscall === 'string') return head + 'Check that the disk is not full, then try again.';      // a file could not be written
+  return head + 'Something went wrong while they were made. Close TalkMix, start it again, then try once more.';
+}
+// Makes the sounds in a thread of their own (starter/index.js run as a worker), so this server goes on carrying
+// sound meanwhile. Resolves to a Map from key to the finished .wav file.
+function makeStarter(keys) {
+  return new Promise((resolve, reject) => {
+    const { Worker } = require('worker_threads');
+    const wavs = new Map();
+    const w = new Worker(path.join(ROOT, 'starter', 'index.js'), { workerData: { starterKeys: keys } });
+    w.on('message', m => { if (m && typeof m.key === 'string' && m.wav) wavs.set(m.key, Buffer.from(m.wav.buffer, m.wav.byteOffset, m.wav.byteLength)); });
+    w.on('error', reject);
+    w.on('exit', () => keys.every(k => wavs.has(k)) ? resolve(wavs) : reject(new Error('the starter sounds were not all made')));
+  });
 }
 
 // ---------- global hotkeys (native helper) ----------
@@ -1078,6 +1166,12 @@ const server = http.createServer(async (req, res) => {
       changed();
       return send(res, 200, { ok: true });
     }
+    if (p === '/api/starter') {      // "Add the starter sounds": the ones that are not in the deck come (back), none comes twice
+      let n;
+      try { n = await addStarter(); }
+      catch (e) { console.error('starter sounds not added:', e.message); return send(res, 500, { error: starterError(e) }); }
+      return send(res, 200, { ok: true, pads: n.pads, music: n.music });
+    }
     if (p === '/api/move') {
       const kind = body.kind === 'music' ? 'music' : 'pads';
       const items = state[kind].items;
@@ -1159,9 +1253,34 @@ server.once('listening', () => {
   syncHotkeys();
   mainUp = true; syncPhone();
   armExit(60000);            // nothing ever connected: do not linger forever
-  // TalkMix.exe sets this when a TalkMix window is still open from a copy that died: that
-  // window reconnects by itself within a second or two, so only open a new one if it does not.
-  if (process.env.TALKMIX_EXPECT_WINDOW) setTimeout(() => { if (!rt.engines) openWindow(); }, 3500);
-  else openWindow();
+  let opened = false;
+  const open = () => {
+    if (opened) return;
+    opened = true;
+    // TalkMix.exe sets this when a TalkMix window is still open from a copy that died: that
+    // window reconnects by itself within a second or two, so only open a new one if it does not.
+    if (process.env.TALKMIX_EXPECT_WINDOW) setTimeout(() => { if (!rt.engines) openWindow(); }, 3500);
+    else openWindow();
+  };
+  // A first start (see firstStart): the starter sounds are added once, unasked, and the window opens when they
+  // are there, so it never shows an empty deck first. The settings are saved at once; from then on this data
+  // folder is an existing deck, and no later start adds anything by itself. If they cannot be made, TalkMix
+  // starts without them and says why on the console; and the window never waits longer than 15 seconds for them.
+  // (Looked at once more here: only the copy that got the port goes on, and another copy may have just closed.)
+  if (FIRST_START && !NO_STARTER && firstStart()) {
+    // The window is on its way from this moment. If TalkMix.exe is started a second time before the sounds are
+    // there, or "Open TalkMix" is pressed in the add-on, showWindow() must not open a window of its own.
+    lastOpen = Date.now();
+    const late = setTimeout(open, 15000);
+    // A save that fails (another program holds the file for a moment, the disk is full) is not a failure to add
+    // the sounds, and it is tried again a few times: with no settings file on disk the next start would count as
+    // a first start once more and add a second set.
+    const saveFirst = left => {
+      try { saveNow(); }
+      catch (e) { console.error('save failed', e.message); if (left > 0) saveTimer = setTimeout(saveFirst, 2000, left - 1); }
+    };
+    addStarter().then(() => saveFirst(5), e => console.error('starter sounds not added:', e.message)).then(() => { clearTimeout(late); open(); });
+  }
+  else open();
 });
 listen();

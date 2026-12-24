@@ -5,6 +5,9 @@
 *.cmd text eol=crlf
 *.bat text eol=crlf
 
+# Text files that a person opens in Notepad (START HERE.txt) are checked out with Windows line ends.
+*.txt text eol=crlf
+
 # Never treated as text.
 *.exe binary
 *.dll binary

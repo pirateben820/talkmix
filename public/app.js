@@ -63,9 +63,10 @@ function onState(s) {
   syncTap();
 }
 let toastTimer;
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4000);
+// stay: the message is kept until the next one comes (for work that can take longer than four seconds)
+function toast(msg, stay) {
+  const t = $('#toast'); t.hidden = false; t.textContent = msg;      // shown first, then filled: a screen reader reads out what changes in it
+  clearTimeout(toastTimer); toastTimer = stay ? null : setTimeout(() => { t.hidden = true; }, 4000);
 }
 
 // ---------- audio graph ----------
@@ -402,7 +403,7 @@ function renderPads() {
   padSig = sig;
   const grid = $('#padGrid');
   grid.textContent = '';
-  if (!S.pads.items.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No pads yet. Press "Add sounds" or drop sound files here.'; grid.append(d); }
+  if (!S.pads.items.length) { const d = document.createElement('div'); d.className = 'empty'; d.textContent = 'No pads yet. Press "Add sounds" or drop sound files here.'; d.append(starterOffer()); grid.append(d); }
   $('#padHint').hidden = !S.pads.items.length;      // nothing to click or drag yet
   for (const p of S.pads.items) {
     const el = document.createElement('div');
@@ -484,6 +485,7 @@ function renderMusic() {
       li.append(tn, rm); ol.append(li);
     }
     $('#musicHint').hidden = S.music.items.length > 0;
+    $('#musicNone').hidden = S.music.items.length > 0;
   }
   const cur = S.music.items.find(x => x.id === A.cur);
   $('#mTitle').textContent = cur ? cur.name : 'Nothing playing';
@@ -805,6 +807,52 @@ function captureHotkey(btn, done) {
   capture = { cleanup, done };
 }
 
+// ---------- starter sounds ----------
+// The sounds and songs that come with TalkMix. A button for them is offered where a list is empty, and it is
+// always under "Devices & setup". One press adds the ones that are not in the deck, sounds and songs together;
+// one that is there is never added a second time.
+function starterOffer() {
+  const line = document.createElement('span'); line.className = 'starteroffer';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost starterBtn'; b.textContent = 'Add the starter sounds';
+  line.append('TalkMix comes with a few sounds and songs to try.', b);
+  return line;
+}
+let starterBusy = false;
+async function addStarter() {
+  if (starterBusy) return;          // a second press while the first is still at work adds nothing
+  starterBusy = true;
+  const from = document.activeElement;
+  const say = (msg, stay) => { toast(msg, stay); $('#starterNote').textContent = msg; };
+  // On a slow PC the sounds can take a while to make: the message stays until the answer is there, and the
+  // buttons are marked as busy for a screen reader.
+  const busy = on => { for (const b of document.querySelectorAll('.starterBtn')) { if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy'); } };
+  say('Adding the starter sounds…', true);
+  busy(true);
+  try {
+    const j = await api('/api/starter');
+    const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+    const parts = [];
+    if (j.pads) parts.push(count(j.pads, 'sound', 'sounds'));
+    if (j.music) parts.push(count(j.music, 'song', 'songs'));
+    if (j.pads && $('#padSearch').value) { $('#padSearch').value = ''; filterPads(); }      // or the new pads could be filtered out of sight
+    if (j.music) setFold('music', false);      // show where the songs went
+    say(parts.length ? 'Added ' + parts.join(' and ') + '.' : 'The starter sounds are all here already.');
+    // A button pressed in an empty list goes away with that list. The keyboard then goes on at the first pad,
+    // unless something else was picked meanwhile.
+    if (parts.length && from instanceof Element && from.matches('.starterBtn') && from.closest('.empty')) {
+      const gone = () => !from.isConnected || !!from.closest('[hidden]');
+      for (let i = 0; i < 40 && !gone(); i++) await sleep(50);      // the new sounds arrive with the server's next news
+      if (gone() && (document.activeElement === document.body || document.activeElement === from)) ($('#padGrid .pad') || $('#padAdd')).focus();
+    }
+  } catch (e) { say(e.message); }
+  busy(false);
+  starterBusy = false;
+}
+function wireStarter() {
+  $('#musicNone').append('No songs yet.', starterOffer());
+  document.addEventListener('click', e => { if (e.target instanceof Element && e.target.closest('.starterBtn')) addStarter(); });
+}
+
 // ---------- uploads ----------
 async function upload(files, kind) {
   if (kind === 'music' && files.length) setFold('music', false);      // show where the songs go
@@ -1024,6 +1072,7 @@ function wire() {
     $('#sAuto').checked = S.devices.autoMic !== false;
     const app = $('#sApp'); if (![...app.options].some(o => o.value === S.tap.app)) app.append(new Option(S.tap.app, S.tap.app)); app.value = S.tap.app;
     $('#sHot').textContent = S.hotkeys.stopAll ? S.hotkeys.stopAll.label : 'None';
+    $('#starterNote').textContent = '';
     sd.showModal();
     openFar();
   };
@@ -1045,6 +1094,7 @@ function wire() {
   $('#sHot').onclick = () => captureHotkey($('#sHot'), h => { if (h && sd.open) patch('hotkeys.stopAll', h); $('#sHot').textContent = S.hotkeys.stopAll ? S.hotkeys.stopAll.label : 'None'; });
   $('#sHotClear').onclick = () => { cancelCapture(); patch('hotkeys.stopAll', null); $('#sHot').textContent = 'None'; };
   wirePhone();
+  wireStarter();
   wireUploads();
 }
 function onCmd(c) {

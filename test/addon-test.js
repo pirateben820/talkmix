@@ -23,7 +23,7 @@ const getState = () => new Promise((res, rej) => http.get(`http://127.0.0.1:${PO
   if (!firefox) { console.log('Firefox not found'); process.exit(1); }
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'talkmix-addon-'));
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: Object.assign({}, process.env, { TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_KEEP_ALIVE: '1', TALKMIX_NO_DEFMIC: '1' }), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
+    env: Object.assign({}, process.env, { TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1', TALKMIX_KEEP_ALIVE: '1', TALKMIX_NO_DEFMIC: '1' }), stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
   });
   // Only a server that got the port prints this line. One that found the port taken (TalkMix was started a
   // moment ago) asks that TalkMix to show its window and leaves; then every request below would go to the

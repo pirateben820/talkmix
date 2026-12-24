@@ -1,7 +1,10 @@
 // TalkMix.exe: starts the TalkMix server (Node) without a console window.
 // The server opens the app window itself. If TalkMix is already running, this
 // brings its window to the front instead.
+// Node: the ready-made download brings its own in the folder "node" next to TalkMix.exe, and that one
+// is used when it is there. Otherwise "node" is looked for on the PATH (a copy you built yourself).
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
@@ -56,6 +59,39 @@ static class Launcher
         catch { return false; }
     }
 
+    // What the window cannot do without. Paths from the folder TalkMix.exe is in.
+    static readonly string[] Needed = { "server.js", @"public\index.html", @"public\app.js", @"public\style.css" };
+
+    const string Unpack = "Unpack the whole zip first: right-click the zip file and choose \"Extract All\". Then open the new folder and double-click TalkMix.exe there.";
+
+    static void Say(string text, MessageBoxIcon icon)
+    {
+        MessageBox.Show(text, "TalkMix", MessageBoxButtons.OK, icon);
+    }
+
+    // Zip programs that "open" a program from inside a zip unpack it into a throwaway folder under the
+    // Windows temp folder and delete that folder later: "Temp1_<name>.zip" (Windows Explorer),
+    // "7zO..." (7-Zip), "Rar$..." (WinRAR). A copy started from there would lose its files while it runs.
+    // This is a best guess from the folder's name. When it cannot tell, TalkMix starts as usual.
+    static bool InsideZipViewer(string dir)
+    {
+        try
+        {
+            string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\') + "\\";
+            string full = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
+            if (!full.StartsWith(temp, StringComparison.OrdinalIgnoreCase)) return false;
+            foreach (string part in full.Substring(temp.Length).Split('\\'))
+            {
+                if (part.StartsWith("Temp1_", StringComparison.OrdinalIgnoreCase)) return true;
+                if (part.StartsWith("7zO", StringComparison.Ordinal)) return true;
+                if (part.StartsWith("Rar$", StringComparison.OrdinalIgnoreCase)) return true;
+                if (part.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
     [STAThread]
     static void Main()
     {
@@ -63,7 +99,22 @@ static class Launcher
         string script = Path.Combine(dir, "server.js");
         if (!File.Exists(script))
         {
-            MessageBox.Show("server.js is missing next to TalkMix.exe.", "TalkMix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Say("TalkMix cannot start, because its other files are not next to TalkMix.exe (server.js is missing).\n\n"
+                + "This happens when TalkMix.exe is started from inside the zip file, or when it was moved out of its folder.\n\n"
+                + Unpack, MessageBoxIcon.Error);
+            return;
+        }
+
+        // The most common mistake: started from inside the zip viewer, or a folder that is not complete.
+        var missing = new List<string>();
+        foreach (string f in Needed) if (!File.Exists(Path.Combine(dir, f))) missing.Add(f);
+        bool inZip = InsideZipViewer(dir);
+        if (inZip || missing.Count > 0)
+        {
+            Say((inZip
+                    ? "TalkMix was started from inside the zip file. It cannot work from there: the zip program deletes its files again.\n\n"
+                    : "This TalkMix folder is not complete. Missing: " + string.Join(", ", missing.ToArray()) + ".\n\n")
+                + Unpack + "\n\nKeep all the files of that folder together.", MessageBoxIcon.Error);
             return;
         }
 
@@ -75,20 +126,47 @@ static class Launcher
             if (ServerUp()) return;                  // running, and now in front
         }
 
-        Process p;
-        try
+        // The Node that came in the ready-made download is tried first. If there is none, or Windows
+        // cannot start it, "node" from the PATH is tried, as in a copy you built yourself.
+        string own = Path.Combine(dir, "node", "node.exe");
+        bool hasOwn = File.Exists(own);
+        var nodes = new List<string>();
+        if (hasOwn) nodes.Add(own);
+        nodes.Add("node");
+
+        Process p = null;
+        bool usedOwn = false;
+        bool ownFailed = false;      // the Node.js in the folder is there, but Windows could not start it
+        string why = "";
+        foreach (string node in nodes)
         {
-            var psi = new ProcessStartInfo("node", "\"" + script + "\"");
-            psi.WorkingDirectory = dir;
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            // a window left over from a copy that died reconnects by itself: do not open a second one
-            if (win != IntPtr.Zero) psi.EnvironmentVariables["TALKMIX_EXPECT_WINDOW"] = "1";
-            p = Process.Start(psi);
+            try
+            {
+                var psi = new ProcessStartInfo(node, "\"" + script + "\"");
+                psi.WorkingDirectory = dir;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                // a window left over from a copy that died reconnects by itself: do not open a second one
+                if (win != IntPtr.Zero) psi.EnvironmentVariables["TALKMIX_EXPECT_WINDOW"] = "1";
+                p = Process.Start(psi);
+                usedOwn = node == own;
+                break;
+            }
+            catch (Exception e)
+            {
+                p = null;
+                if (node == own) ownFailed = true;
+                if (why == "" || node == own) why = e.Message;      // what Windows said about the Node in the folder matters most
+            }
         }
-        catch (Exception e)
+        if (p == null)
         {
-            MessageBox.Show("TalkMix needs Node.js and could not start it.\n\n" + e.Message, "TalkMix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Say("TalkMix could not start, because it could not start Node.js, the program it runs on.\n\n"
+                + (hasOwn
+                    ? "The Node.js in the folder \"node\" next to TalkMix.exe did not start, and no other Node.js was found on this PC. Unpack the whole zip again into a new folder and start TalkMix.exe from there."
+                    : "If you got TalkMix as a ready-made zip: it brings its own Node.js in the folder \"node\", and that folder is missing here. Unpack the whole zip again (right-click the zip file, \"Extract All\") and start TalkMix.exe from the new folder, not from inside the zip.")
+                + "\n\nIf you built TalkMix yourself: install Node.js from nodejs.org, then start TalkMix again."
+                + "\n\nWindows said: " + why, MessageBoxIcon.Error);
             return;
         }
 
@@ -96,12 +174,20 @@ static class Launcher
         // away with an error, say why instead of doing nothing.
         try
         {
-            if (p != null && p.WaitForExit(4000))
+            if (p.WaitForExit(4000))
             {
                 if (p.ExitCode == 3)
-                    MessageBox.Show("Another program is using port " + Port + ", so TalkMix cannot start.\n\nClose that program and try again.", "TalkMix", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Say("Another program on this PC is already using port " + Port + ", which TalkMix needs. So TalkMix cannot start.\n\n"
+                        + "If you know which program it is, close it and try again. If you do not, restart the PC and try again.\n\n"
+                        + "If it still happens, tell the person who gave you TalkMix what this message says.", MessageBoxIcon.Warning);
                 else if (p.ExitCode != 0)
-                    MessageBox.Show("TalkMix stopped as soon as it started (code " + p.ExitCode + ").\n\nOpen a terminal in the TalkMix folder and run \"node server.js\" to see why.", "TalkMix", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Say("TalkMix stopped as soon as it started (code " + p.ExitCode + ").\n\n"
+                        + (ownFailed
+                            ? "The Node.js in the folder \"node\" next to TalkMix.exe could not be started, so the Node.js that is installed on this PC was used. It may be too old. Unpack the whole zip again into a new folder and start TalkMix.exe from there.\n\n"
+                            : "")
+                        + "Please tell the person who gave you TalkMix, with that number.\n\n"
+                        + "If you know your way around a terminal: open one in the TalkMix folder and run  "
+                        + (usedOwn ? "node\\node.exe server.js" : "node server.js") + "  there. It shows the reason.", MessageBoxIcon.Error);
             }
         }
         catch { }

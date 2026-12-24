@@ -49,7 +49,7 @@ function findEdge() {
 
 (async () => {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: Object.assign({}, process.env, { TALKMIX_PORT: PORT, TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_KEEP_ALIVE: '1', TALKMIX_NO_DEFMIC: '1', TALKMIX_PHONE_HOST: '127.0.0.1', TALKMIX_PHONE_PORT: PPORT }), stdio: util.OWN_STDIO, windowsHide: true,
+    env: Object.assign({}, process.env, { TALKMIX_PORT: PORT, TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1', TALKMIX_KEEP_ALIVE: '1', TALKMIX_NO_DEFMIC: '1', TALKMIX_PHONE_HOST: '127.0.0.1', TALKMIX_PHONE_PORT: PPORT }), stdio: util.OWN_STDIO, windowsHide: true,
   });
   const own = util.ownPort(server, PORT);
   let edge = null, player = null, blocker = null;

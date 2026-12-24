@@ -2,6 +2,10 @@
 /TalkMix.exe
 /bin/
 /dist/
+# The ready-made download: helper\pack.js makes it (use --out dist). A Node.js of your own in "node", and a
+# packed folder or zip that ended up here, are never committed either.
+/node/
+/TalkMix-*/
 *.exe
 *.dll
 *.pdb

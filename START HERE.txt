@@ -1,0 +1,317 @@
+TALKMIX: START HERE
+===================
+
+This page is for the ready-made download of TalkMix. That is the folder that has
+TalkMix.exe and a folder "node" in it. If your folder has no TalkMix.exe, you have the
+source only. Then read README.md instead, the part "Build and start".
+
+TalkMix is a soundboard for Windows. It mixes sound buttons ("pads") and music with your
+voice, so that the people in your call hear them as if they came from your microphone.
+
+This is an early try-out copy. It was built and used on one PC only. On a second PC this
+ready-made folder was unpacked and started once as a check, without a call. You are one
+of the first people to really use it.
+Some things may not work. Please tell us what happens. The list near the end of this page
+says what to look at.
+
+TalkMix is free. It needs no account. TalkMix sends nothing to the internet.
+
+To get going you only need two parts of this page: THE STEPS and the Discord part. The
+rest is there for when you want to know more.
+
+
+WHAT YOU NEED
+=============
+
+* Windows 10 or Windows 11, 64-bit. Only Windows 11 was tried so far.
+* Microsoft Edge. Windows already has it. The TalkMix window is an Edge window.
+* VB-CABLE, a "virtual audio cable" made by VB-Audio. TalkMix needs it to send sound into
+  a call. It is not in this folder. You get it from its maker, at this address:
+
+      https://vb-audio.com/Cable/
+
+  VB-CABLE is free to use. Its maker asks for a donation if you like it.
+* Headphones, if you can. With loudspeakers, your microphone also picks up what your
+  friends say and what the pads play. Your friends may then hear themselves.
+
+You do not have to install anything else. TalkMix runs on a program called Node.js, and a
+copy of it comes with this folder, in the folder "node".
+
+
+THE STEPS
+=========
+
+Windows may show file names without their ending: TalkMix instead of TalkMix.exe, and
+VBCABLE_Setup_x64 instead of VBCABLE_Setup_x64.exe. They are the same files.
+
+First, unpack TalkMix:
+
+1. Right-click the TalkMix zip file and choose "Extract All".
+2. Choose a normal folder for it, for example one in Documents or on the Desktop.
+   Do not put it in "Program Files".
+
+Then install VB-CABLE:
+
+3. Open https://vb-audio.com/Cable/ in your browser and download the VB-CABLE zip. If
+   the page offers more than one download, take the one that is just called VB-CABLE.
+4. Right-click the VB-CABLE zip file and choose "Extract All".
+5. In the unpacked VB-CABLE folder, right-click VBCABLE_Setup_x64.exe and choose
+   "Run as administrator".
+6. Windows asks whether you allow this program to make changes to your PC. Choose "Yes".
+7. Install the driver.
+8. Restart the PC. The installer may ask you to.
+9. After the restart, open Windows Settings, then System, then Sound. Check that Output
+   is your speakers or headphones, and that Input is your real microphone. Installing
+   the cable can change both, and then you hear nothing.
+
+Then start TalkMix:
+
+10. Open the folder that you unpacked in step 1. If it holds just one folder whose name
+    starts with "TalkMix", open that one too. You are in the right place when you see
+    TalkMix.exe.
+11. Double-click TalkMix.exe. Do not do this from inside the zip window.
+12. Windows will probably show a blue box that says "Windows protected your PC". This is
+    expected. Click "More info". Then click "Run anyway". The next part of this page
+    says why Windows does this.
+13. Wait. The first start takes a little longer than later ones. Give it ten seconds
+    before you try again.
+14. The TalkMix window asks for the microphone. The question may name 127.0.0.1:38917.
+    That is TalkMix on your own PC, not a website. Click "Allow".
+
+You only need two things in the TalkMix folder: this page and TalkMix.exe. Leave the
+other files where they are. Keep them together, and do not move TalkMix.exe out of the
+folder.
+
+If TalkMix shows a message instead of its window, the message says what to do.
+
+You can also start TalkMix before you install VB-CABLE, to have a look. Pads and music
+then play for you only. The line at the top of the window says that VB-CABLE is not
+installed.
+
+The VB-CABLE steps come from TalkMix's README. The VB-CABLE page and its installer were
+not looked at again when this page was written. If something there looks different, tell
+the person who sent you this.
+
+
+WHAT WINDOWS SAYS THE FIRST TIME
+================================
+
+The blue box in step 12 says "Windows protected your PC". TalkMix is new, and it is not
+signed by a company. Windows shows this box for programs it does not know yet. It does
+not mean that Windows found something bad.
+
+Only click "Run anyway" for a copy that you got from someone you trust. If you do not
+know where your copy came from, do not run it.
+
+Other things that may happen instead:
+
+* Windows may ask whether you really want to run the file, and say that the publisher
+  could not be verified. Choose "Run".
+* On Windows 11, "Smart App Control" may refuse to start TalkMix, with no "Run anyway" to
+  click. We have not tried this. If it happens, stop there and tell the person who sent
+  you this.
+* An antivirus program may warn about TalkMix.exe or bin\tmhelper.exe, or remove them.
+  We do not know what antivirus programs say about TalkMix. If it happens, stop there
+  and tell the person who sent you this.
+
+
+WHAT YOU SEE
+============
+
+A window called TalkMix opens. The first start takes a moment longer, because TalkMix
+makes its starter sounds then. They are made on your PC. Nothing is downloaded.
+
+* 8 short sounds are on the pads: Ding, Wrong, Ta-da, Ba-dum tss, Air horn, Sad trombone,
+  Boing and Laser. Click a pad to play it. Right-click a pad to stop it.
+* 3 songs are in Music: Button Parade, Lamplight Drift and Lobby Lemonade.
+* The sounds and songs were made by code. Nobody has listened to them yet. They were only
+  checked by numbers. So please tell us how they sound.
+* If you remove one and want it back, open "Devices & setup" and press
+  "Add the starter sounds".
+* To add your own sounds, press "Add sounds" and pick a sound file. You can also drop
+  sound files onto the pads.
+* "Who hears what" has one row for each kind of sound. "They hear" sets how loud the
+  others hear it. "You hear" sets how loud you hear it yourself.
+* The last row is named after a program, Firefox at first, and it has a switch. If you
+  switch it on, everything that program plays goes to the others too. That can include
+  other people's voices, so ask them first. It works without the Firefox add-on. It is
+  off again every time TalkMix starts.
+
+At the top of the window are small labels. With VB-CABLE installed, TalkMix finds the
+cable by itself and the labels get green dots. One label says "Mic:" and the name of
+your microphone. One starts with "Sending to: CABLE Input". One says
+"Windows microphone: TalkMix".
+
+On a PC without VB-CABLE, pads and music play for you only. Nothing is sent to others.
+
+Closing the window quits TalkMix a few seconds later.
+
+
+HOW FRIENDS IN A CALL HEAR IT (DISCORD)
+=======================================
+
+1. Do the steps above first, and leave TalkMix open.
+2. In Discord, click the gear next to your name at the bottom left. Then open
+   "Voice & Video".
+3. Leave the input device on "Default". That is the easy way. Discord then hears TalkMix
+   while TalkMix is open, and your normal microphone when TalkMix is closed. Only choose
+   "CABLE Output" if "Default" does not work.
+4. In the same place, switch off Noise Suppression (Krisp), Echo Cancellation and
+   Automatic Gain Control.
+5. Also switch off "Automatically determine input sensitivity", and move its slider all
+   the way to the left.
+6. Click a pad in TalkMix.
+
+Without steps 4 and 5, Discord filters the pads and the music out. Other voice apps have
+the same kind of settings.
+
+Discord moves and renames its settings from time to time, and Discord was not looked at
+again when this page was written. If Discord shows a choice called "Input Profile", you
+can pick "Studio" there instead of step 4.
+
+What you change in steps 4 and 5 stays that way, also when TalkMix is closed. The part
+"WHEN YOU STOP USING TALKMIX" below says how to put it back.
+
+If the others hear nothing, press "Not heard?" in TalkMix. It shows what TalkMix sees
+and what to check. "Hear what they hear" records five seconds of what is being sent, and
+plays it back to you only.
+
+Two things to avoid. Do not choose "CABLE Output" as the microphone inside TalkMix. Do
+not make "CABLE Input" your Windows default speaker. Sound would loop or vanish.
+
+If your Windows is not in English, TalkMix may not find the cable or your microphone by
+itself. Then pick them by hand under "Devices & setup".
+
+
+WHAT TALKMIX CHANGES ON YOUR PC
+===============================
+
+* Your default microphone. While TalkMix is open and sending into the cable, it makes
+  "CABLE Output" the Windows default microphone. Every app that is left on "Default" then
+  hears the TalkMix mix, work calls too.
+* When you close TalkMix, it puts your old microphone back.
+* You can switch this off in TalkMix, under "Devices & setup".
+* If the PC loses power, or TalkMix is ended by force, "CABLE Output" can stay the
+  default microphone. Then every app hears silence. To fix it, start TalkMix once and
+  close it. Or choose your microphone again in Windows Settings, System, Sound, Input.
+* Your microphone stays open for as long as the TalkMix window is open. Your voice is
+  mixed on your PC. It goes only to where the mix is sent, which is normally the cable.
+  TalkMix does not save it.
+* Hotkeys. A key that you give to a pad is taken away from every other program and game
+  while TalkMix is running. It comes back when TalkMix closes.
+* One data folder. TalkMix keeps your settings, copies of the sounds you add, the
+  starter sounds (about 21 MB) and the profile of its Edge window in one folder. Its
+  name is %APPDATA%\TalkMix.
+* The TalkMix window is Microsoft Edge with a profile of its own. Your normal Edge, its
+  history and its passwords are not used. Edge itself may still contact Microsoft, as
+  Edge always does.
+* TalkMix installs no driver and no service, and it does not start with Windows.
+  VB-CABLE is a driver. You install and remove that yourself.
+
+TalkMix does not change Discord. The Discord settings on this page are ones you change
+yourself, and they stay until you change them back.
+
+
+WHEN YOU STOP USING TALKMIX
+===========================
+
+Do this when you want your calls to be as they were before, for a day or for good.
+
+1. Close the TalkMix window. A few seconds later TalkMix quits, and your old default
+   microphone comes back.
+2. In Discord, click the gear next to your name and open "Voice & Video" again.
+3. Switch back on what you switched off in steps 4 and 5 of the Discord part. Until you
+   do, your microphone is always open in Discord calls, and Discord does not clean up
+   its sound.
+4. If you chose "CABLE Output" as the input device, set it back to "Default" or to your
+   microphone. Until you do, nobody in a call hears you while TalkMix is closed.
+
+
+HOW TO REMOVE IT
+================
+
+1. Close TalkMix and wait ten seconds. Your old default microphone comes back.
+2. Put Discord back as it was. The part above says how.
+3. Delete the TalkMix folder that you unpacked. If Windows says that a file is in use,
+   wait a little and try again.
+4. Press the Windows key and R together, type %APPDATA% and press Enter. A folder window
+   opens. Delete the folder "TalkMix" in it. That is the data folder.
+5. Uninstall VB-CABLE if you no longer want it. We have not tried this, so this page
+   cannot give you the exact steps. Keep the unpacked VB-CABLE folder until then. The
+   setup program in it is most likely also the one that removes the driver. Its maker,
+   VB-Audio, can tell you how.
+6. If you used the phone remote, search Windows for "Allow an app through Windows
+   Firewall" and remove the lines called "Node.js JavaScript Runtime", unless another
+   program of yours needs them.
+
+
+THE PHONE AS A BUTTON PAD (IF YOU LIKE)
+=======================================
+
+1. In TalkMix, open "Devices & setup" and switch on "Use my phone as a button pad".
+2. Point the phone's camera at the square that TalkMix shows. Or type the address and
+   the 6-digit code that it shows.
+3. The phone must be on the same Wi-Fi as the PC, with mobile data switched off. A VPN
+   on the phone must be off too. Otherwise the phone says that the site cannot be
+   reached.
+
+When it works, the phone shows your pads as big buttons.
+
+The camera way worked with one Android phone. If it does not work with yours, type the
+address and the code instead.
+
+When you switch the phone remote on, Windows may ask once whether "Node.js JavaScript
+Runtime" may be reached on your network. That is TalkMix. Choose "Allow". If Windows
+shows boxes for kinds of network, tick private networks only. This question was not
+tried on a second PC yet.
+
+The link between phone and PC is not encrypted. Use it only on a home Wi-Fi that you
+trust, and switch it off when you do not need it.
+
+
+NOT PART OF THIS TRY-OUT
+========================
+
+The Firefox add-on (the folder "firefox-addon") is not part of this try-out. It is not
+signed yet.
+
+
+WHAT TO TRY AND TELL THE PERSON WHO SENT YOU THIS
+=================================================
+
+1. Which Windows do you have, 10 or 11, and in which language?
+2. What did Windows show when you started TalkMix.exe? The blue box, another box, or
+   nothing? Did an antivirus program say anything?
+3. If TalkMix showed a message instead of its window, what were the exact words? A photo
+   of the screen is fine.
+4. What did the line at the top of the TalkMix window say? Did the labels get green
+   dots?
+5. In Discord, did "Default" work, or did you need "CABLE Output"? Did the Discord
+   settings look the way this page says?
+6. Can people in the call hear your voice? Can they hear a pad? How loud are the pads
+   next to your voice?
+7. Is there a delay or an echo? Do you use headphones or loudspeakers?
+8. How do the starter sounds and the three songs sound?
+9. After you closed TalkMix, did your normal microphone work again in Discord and in
+   other apps?
+10. If you tried the phone: did the camera read the square? Did Windows ask about
+    Node.js?
+11. Where did you get stuck on this page? Did the VB-CABLE steps match what you saw?
+12. What would you want next?
+
+
+THE SOURCE AND THE LICENCE
+==========================
+
+TalkMix is free and open software under the GNU General Public License, version 3. You
+may use it, share it and change it under the terms of that licence. It comes with no
+warranty of any kind.
+
+* The whole source of TalkMix is the files in this folder.
+* The licence text is the file LICENSE.
+* README.md tells more about everything on this page.
+* To read LICENSE, node\LICENSE or README.md, right-click the file, choose "Open with"
+  and then Notepad. A double-click may only make Windows ask which app to use.
+* TalkMix.exe and bin\tmhelper.exe are built from the files in the folder "helper".
+* Node.js, in the folder "node" of the ready-made download, is a separate program. It is
+  not part of TalkMix and it has its own licence. That licence is the file node\LICENSE.

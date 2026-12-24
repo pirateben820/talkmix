@@ -106,12 +106,13 @@
       <button id="mRepeat" class="tiny" aria-pressed="false">Repeat</button>
     </div>
     <ol id="trackList" class="tracks"></ol>
+    <p id="musicNone" class="empty" hidden></p>
     <p class="hint" id="musicHint">Add songs or drop files here. Double-click a song to play it. Drag a song to move it.</p>
     </div>
   </section>
 </main>
 
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
 <div id="startOverlay" class="overlay" hidden><button id="startBtn">Click to start audio</button></div>
 <div id="dupOverlay" class="overlay" hidden><p>TalkMix is already open in another window. Use that one. This window takes over by itself if the other one is closed.</p></div>
 
@@ -161,6 +162,11 @@
     <div class="field">Hotkey for "Stop all"
       <div class="hotrow"><button type="button" id="sHot" class="hotbtn">None</button><button type="button" id="sHotClear" class="tiny">Clear</button></div>
     </div>
+    <div class="field" id="starterRow">
+      <button type="button" class="ghost starterBtn">Add the starter sounds</button>
+      <small>The sounds and songs that come with TalkMix. Ones you removed come back. Nothing is added twice.</small>
+      <small id="starterNote" class="starternote" role="status"></small>
+    </div>
     <div class="field phone" id="phoneSec">
       <strong>Phone remote</strong>
       <label class="check"><span class="switch"><input type="checkbox" id="phoneOn"><span></span></span> Use my phone as a button pad</label>
@@ -192,6 +198,7 @@
     </div>
     <div class="setup">
       <strong>How the other side hears you</strong>
+      <p>No virtual cable on this PC yet? Then nobody can hear TalkMix. Install VB-CABLE first. It is free and comes from its maker, at vb-audio.com/Cable. Restart the PC after you install it, then start TalkMix again. "START HERE.txt" and README.md in the TalkMix folder have the steps.</p>
       <ol>
         <li>TalkMix mixes your voice, pads, music and the sound of the program you chose into one stream.</li>
         <li>That stream goes into a virtual audio cable ("CABLE Input").</li>

@@ -52,7 +52,7 @@ function freshWindows() {
   try { fs.unlinkSync(LOG); } catch { }
 }
 function startServer(extra) {
-  const env = Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1',
+  const env = Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1',
     TALKMIX_HELPER: FAKE, TALKMIX_FAKE_DIR: fakeDir, TALKMIX_DEFMIC_CHECK_MS: String(CHECK_MS), TALKMIX_HELPER_WAIT_MS: String(WAIT_MS) }, extra);
   for (const k of Object.keys(env)) if (env[k] === null) delete env[k];
   const s = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env, stdio: util.OWN_STDIO, windowsHide: true });

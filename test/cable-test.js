@@ -26,7 +26,7 @@ const isCable = m => /^CABLE Output/i.test(m.default) && /^CABLE Output/i.test(m
 (async () => {
   const micsBefore = winMics();
   if (isCable(micsBefore)) { console.log('The cable is already the Windows default microphone. Close TalkMix first, then run this again.'); process.exit(1); }
-  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { TALKMIX_PORT: PORT, TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_KEEP_ALIVE: '1' }), stdio: 'ignore', windowsHide: true });
+  const server = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: Object.assign({}, process.env, { TALKMIX_PORT: PORT, TALKMIX_DATA: path.join(tmp, 'data'), TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1', TALKMIX_KEEP_ALIVE: '1' }), stdio: 'ignore', windowsHide: true });
   let edge = null;
   const cleanup = () => { try { server.kill(); } catch { } if (edge) util.killBrowsers(tmp); setTimeout(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } }, 600); };
   try {

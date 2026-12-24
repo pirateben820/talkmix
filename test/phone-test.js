@@ -104,7 +104,7 @@ const hex64 = () => crypto.randomBytes(32).toString('hex');
 
 // ---- stand-ins ----
 function startServer(extra, script) {
-  const env = Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: data, TALKMIX_NO_WINDOW: '1', TALKMIX_KEEP_ALIVE: '1', TALKMIX_NO_DEFMIC: '1',
+  const env = Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: data, TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1', TALKMIX_KEEP_ALIVE: '1', TALKMIX_NO_DEFMIC: '1',
     TALKMIX_PHONE_HOST: '127.0.0.1', TALKMIX_PHONE_PORT: String(PPORT), TALKMIX_PHONE_LOCK_MS: String(LOCK_MS) }, extra);
   for (const k of Object.keys(env)) if (env[k] === null) delete env[k];
   const s = spawn(process.execPath, [script || path.join(__dirname, '..', 'server.js')], { env, stdio: util.OWN_STDIO, windowsHide: true });

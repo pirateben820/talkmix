@@ -154,7 +154,7 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     fs.mkdirSync(data, { recursive: true }); fs.mkdirSync(fakeDir, { recursive: true });
     fs.writeFileSync(path.join(data, 'state.json'), J(SEED));
     fs.writeFileSync(WIN, J({ defaults: ['desk', 'desk', 'desk'], devices: [{ id: 'desk', name: DESK }, { id: 'cable', name: CABLE }] }));
-    const env = Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: data, TALKMIX_NO_WINDOW: '1', TALKMIX_KEEP_ALIVE: '1',
+    const env = Object.assign({}, process.env, { TALKMIX_PORT: String(PORT), TALKMIX_DATA: data, TALKMIX_NO_WINDOW: '1', TALKMIX_NO_STARTER: '1', TALKMIX_KEEP_ALIVE: '1',
       TALKMIX_HELPER: FAKE, TALKMIX_FAKE_DIR: fakeDir, TALKMIX_DEFMIC_CHECK_MS: '300', TALKMIX_HELPER_WAIT_MS: '1500',
       TALKMIX_PHONE_HOST: '127.0.0.1', TALKMIX_PHONE_PORT: String(PPORT), APPDATA: tmp });      // APPDATA: no other program's files are in reach
     delete env.TALKMIX_NO_DEFMIC; delete env.TALKMIX_PHONE_NETS;
@@ -298,7 +298,7 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
       ['/api/patch', { set: { 'phone.on': false } }], ['/api/patch', { set: { 'phone.addr': '' } }], ['/api/patch', { set: { 'tap.send': 0.5, 'mic.vol': 0.1 } }], ['/api/patch', { set: {} }], ['/api/patch', {}],
       ['/api/pad', { id: PADS[0].id, name: 'Renamed by an add-on', hotkey: { mods: 2, vk: 121, label: 'Ctrl+F10' } }],
       ['/api/move', { kind: 'pads', id: PADS[0].id, to: 2 }], ['/api/remove', { kind: 'pads', id: PADS[2].id }], ['/api/remove', { kind: 'music', id: SONG.id }],
-      ['/api/phone/new-code', {}], ['/api/phone/remove', { id: 'cc0000000001' }],
+      ['/api/phone/new-code', {}], ['/api/phone/remove', { id: 'cc0000000001' }], ['/api/starter', {}],
     ];
     const got = [];
     for (const [p, body] of tries) got.push((await post(p, body, EXT)).status);
@@ -320,7 +320,7 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     // the same, for requests that carry no Origin but are marked by the browser the way an add-on's are
     r = await get('/api/state', EXT_GET); st = await get('/api/state', EXT_CHROMIUM);
     const sneak = [(await get('/api/file?id=' + PADS[0].id, EXT_GET, 700)).status, (await get('/api/events', EXT_GET, 700)).status, (await get('/api/events?role=engine&id=x', EXT_GET, 700)).status,
-      (await post('/api/patch', { set: { 'mic.muted': true } }, EXT_GET)).status, (await post('/api/remove', { kind: 'pads', id: PADS[2].id }, EXT_GET)).status,
+      (await post('/api/patch', { set: { 'mic.muted': true } }, EXT_GET)).status, (await post('/api/remove', { kind: 'pads', id: PADS[2].id }, EXT_GET)).status, (await post('/api/starter', {}, EXT_GET)).status,
       (await get('/api/file?id=' + PADS[0].id, EXT_CHROMIUM, 700)).status, (await get('/api/events', EXT_CHROMIUM, 700)).status];
     s = await state();
     check('add-on without an Origin on its request (Firefox on a GET; Edge and Chrome): the same short list, the same cut-down state', r.status === 200 && shape(r.json) && !PRIVATE.test(r.text) && st.status === 200 && shape(st.json) && !PRIVATE.test(st.text) &&
@@ -340,9 +340,13 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
       ['/api/events?role=engine&id=x', 'empty'], ['/api/tap?app=firefox', 'audio'], ['/api/nothing', 'style']]) web.push((await get(p, tag(dest, site), 700)).status);
     r = await get('/api/state', { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'iframe' });
     st = await post('/api/patch', { set: { 'mic.muted': true } }, { Origin: 'https://evil.example' });
+    // "Add the starter sounds" is the page's own: another site's script gets nothing added, with its Origin or with only the browser's mark
+    const padsThen = (await state()).pads.items.length;
+    const webStarter = [(await post('/api/starter', {}, { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'cors', 'Sec-Fetch-Dest': 'empty' })).status, (await post('/api/starter', {}, tag('empty'))).status];
     s = await state();
-    check('a web page: its picture, sound, script and link tags get nothing from /api/, nor does a frame or a link to it (' + (web.length + 1) + ' tries)', web.every(x => x === 403) && r.status === 403 && st.status === 403 && s.rt.engines === 1 && s.mic.muted === false,
-      web.join(' ') + ' | frame ' + r.status + ' | foreign Origin ' + st.status);
+    check('a web page: its picture, sound, script and link tags get nothing from /api/, nor does a frame or a link to it (' + (web.length + 1) + ' tries), and its script cannot add the starter sounds (' + webStarter.length + ' tries)', web.every(x => x === 403) && r.status === 403 && st.status === 403 && s.rt.engines === 1 && s.mic.muted === false &&
+      webStarter.every(x => x === 403) && s.pads.items.length === padsThen,
+      web.join(' ') + ' | frame ' + r.status + ' | foreign Origin ' + st.status + ' | starter sounds ' + webStarter.join(' '));
 
     // ================= a web page: TalkMix's page in a frame, TalkMix's files in its tags =================
     const shown = [await get('/', TYPED), await get('/index.html', TYPED), await get('/', LINK), await get('/app.js', PAGE_IMG), await get('/style.css', PAGE_IMG)];
