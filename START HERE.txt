@@ -8,9 +8,9 @@ source only. Then read README.md instead, the part "Build and start".
 TalkMix is a soundboard for Windows. It mixes sound buttons ("pads") and music with your
 voice, so that the people in your call hear them as if they came from your microphone.
 
-This is an early try-out copy. It was built and used on one PC only. On a second PC this
-ready-made folder was unpacked and started once as a check, without a call. You are one
-of the first people to really use it.
+This is an early try-out copy. It was built and used on one PC only. On a second PC an
+earlier ready-made folder (version 0.1.1) was unpacked and started once as a check,
+without a call. You are one of the first people to really use it.
 Some things may not work. Please tell us what happens. The list near the end of this page
 says what to look at.
 
@@ -255,10 +255,11 @@ THE PHONE AS A BUTTON PAD (IF YOU LIKE)
    on the phone must be off too. Otherwise the phone says that the site cannot be
    reached.
 
-When it works, the phone shows your pads as big buttons.
+When it works, the phone shows your pads as big buttons, and your songs under "Music".
 
-The camera way worked with one Android phone. If it does not work with yours, type the
-address and the code instead.
+The camera way worked with one Android phone. That was with the phone page before this
+one. The page with "Music" was not tried on a real phone yet. If the camera way does not
+work with your phone, type the address and the code instead.
 
 When you switch the phone remote on, Windows may ask once whether "Node.js JavaScript
 Runtime" may be reached on your network. That is TalkMix. Choose "Allow". If Windows

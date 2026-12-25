@@ -16,6 +16,22 @@ exports.killBrowsers = tmpDir => {
   } catch { }
 };
 
+// A sound file made here: 48 kHz, 16-bit, one channel. parts = [[seconds, loudness 0..1, tone in Hz], ...] played one after another.
+exports.wav = parts => {
+  const rate = 48000, total = parts.reduce((n, p) => n + Math.round(rate * p[0]), 0), data = Buffer.alloc(total * 2);
+  let at = 0;
+  for (const [secs, amp, freq] of parts) {
+    const n = Math.round(rate * secs);
+    for (let i = 0; i < n; i++) data.writeInt16LE(Math.round(Math.sin(2 * Math.PI * freq * i / rate) * amp * 32767), (at + i) * 2);
+    at += n;
+  }
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+};
+
 // Is some program listening on this port of this PC? A connection is opened and closed again at once:
 // nothing is sent, so whatever listens there is not asked to do anything.
 exports.listening = port => new Promise(res => {

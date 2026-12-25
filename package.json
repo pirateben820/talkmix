@@ -1,6 +1,6 @@
 {
   "name": "talkmix",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "A soundboard for Windows: pads, music and one program's sound, mixed with your voice and sent out as your microphone.",
   "license": "GPL-3.0-only",

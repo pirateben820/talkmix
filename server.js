@@ -90,16 +90,28 @@ function saveNow() {
 }
 // ids of pads and songs whose sound file is gone (checked at most every few seconds)
 let missAt = 0, missList = [];
+// The part of a paired phone's GET /deck that only changes when the deck does (pads, songs, which songs have lost
+// their file), kept as finished text: '' = make it again when it is next asked for. See deckPart.
+let deckText = '';
 function missingIds() {
   const now = Date.now();
   if (now - missAt > 4000) {
     missAt = now;
     missList = [...state.pads.items, ...state.music.items].filter(x => !fs.existsSync(x.file)).map(x => x.id);
+    deckText = '';
   }
   return missList;
 }
+// Which song the window has loaded, as the window last reported it (POST /api/now): { id, paused, pos, dur, at },
+// or null for none. pos and dur are seconds (dur 0 = not known), at = this program's own clock when the report came.
+// It is kept in memory only and told to paired phones only (GET /deck on the phone server): it is not in the
+// settings file, not in /api/state and not in the news, and no news is sent when it changes.
+let nowPlay = null;
+const NOW_MAX = 36000;      // the latest second a report may name
 function changed() {
   missAt = 0;
+  deckText = '';
+  if (nowPlay && !state.music.items.some(x => x.id === nowPlay.id)) nowPlay = null;      // that song was removed
   if (!saveTimer) saveTimer = setTimeout(() => { try { saveNow(); } catch (e) { console.error('save failed', e.message); } }, 400);
   syncHotkeys();
   broadcast('state', view());
@@ -125,10 +137,11 @@ function broadcast(event, data) {
   const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const c of clients) c.res.write(msg);
 }
-// Three things are for TalkMix's own window and nobody else: the sound of the tapped program, the report
-// of which devices are in use (it decides the Windows default microphone), and "Fix it". The window proves
-// itself with a key. The key is made new for every mixer connection and told to that connection only (there
-// is one mixer at a time), so a program or add-on that merely can reach this port does not have it.
+// Four things are for TalkMix's own window and nobody else: the sound of the tapped program, the report
+// of which devices are in use (it decides the Windows default microphone), the report of which song is
+// playing (it is what paired phones are shown), and "Fix it". The window proves itself with a key. The key
+// is made new for every mixer connection and told to that connection only (there is one mixer at a time),
+// so a program or add-on that merely can reach this port does not have it.
 let winKey = '';              // '' = no window is connected
 const sha256 = s => crypto.createHash('sha256').update(String(s), 'utf8').digest();
 const fromWindow = req => { const k = req.headers['x-talkmix-key']; return !!winKey && typeof k === 'string' && crypto.timingSafeEqual(sha256(k), sha256(winKey)); };
@@ -152,7 +165,7 @@ const MAX_LISTENERS = 16;     // connections that only listen for news (the wind
 let exitTimer = null, hadEngine = false;
 function engineCountChanged() {
   rt.engines = [...clients].filter(c => c.engine).length;
-  if (!rt.engines) { rt.mic = ''; rt.send = ''; winKey = ''; }
+  if (!rt.engines) { rt.mic = ''; rt.send = ''; winKey = ''; nowPlay = null; }      // no window: no song is loaded
   syncDefMic();
   if (rt.engines > 0) { hadEngine = true; clearTimeout(exitTimer); exitTimer = null; }
   else if (hadEngine) armExit(6000);      // window closed
@@ -688,7 +701,14 @@ async function readJson(req) {
 }
 function serveFile(req, res, file, type, more) {
   fs.stat(file, (err, st) => {
+    // Whoever asked may be gone by now (a song that was skipped at once, a phone that taps song after song). Then no
+    // file is opened at all: a file opened for nobody would stay open for good, and after some thousands of them
+    // TalkMix could open no file any more (no sound, no saving) until it is started again.
+    if (res.destroyed || !req.socket || req.socket.destroyed) return;
     if (err || !st.isFile()) return send(res, 404, 'not found');
+    // pipeline: a read error ends the response instead of the server, and a skipped song closes its file. If the
+    // asker went away in this very moment, pipeline() refuses with an error of its own: the file is closed here then.
+    const out = part => { const f = fs.createReadStream(file, part); try { pipeline(f, res, () => { }); } catch { f.destroy(); } };
     const head = Object.assign({ 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }, more);
     const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
     if (m && (m[1] || m[2])) {
@@ -698,11 +718,10 @@ function serveFile(req, res, file, type, more) {
       if (end >= st.size) end = st.size - 1;
       if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${st.size}` }); return res.end(); }
       res.writeHead(206, Object.assign(head, { 'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1 }));
-      return pipeline(fs.createReadStream(file, { start, end }), res, () => { });
+      return out({ start, end });
     }
     res.writeHead(200, Object.assign(head, { 'Content-Length': st.size }));
-    // pipeline: a read error ends the response instead of the server, and a skipped song closes its file
-    pipeline(fs.createReadStream(file), res, () => { });
+    out();
   });
 }
 
@@ -810,6 +829,9 @@ function showWindow() {
 // One command for the mixer window, from /api/cmd (the add-on, button tools) or from a paired
 // phone. Returns [status, reply]. wide = the pad may also be given by its name or its position
 // (local callers only; a phone only ever sends ids). What goes to the window always carries the id.
+// Music: play or pause, next, previous, and "play this song from its start" (the song by its id, and only a song:
+// a pad's id is not one). Nothing else of the music is a command: no jump inside a song, no level.
+// A browser add-on is not let near the music commands at all: extRequest passes on "play a pad" and "stop all" only.
 function runCmd(body, wide) {
   const t = body.type;
   let cmd;
@@ -829,6 +851,11 @@ function runCmd(body, wide) {
   }
   else if (t === 'stopAll') cmd = { type: t };
   else if (t === 'music' && ['toggle', 'next', 'prev'].includes(body.action)) cmd = { type: t, action: body.action };
+  else if (t === 'music' && body.action === 'play') {
+    if (typeof body.id !== 'string') return [400, { error: 'bad command' }];
+    if (!state.music.items.some(x => x.id === body.id)) return [404, { error: 'no such song' }];
+    cmd = { type: t, action: 'play', id: body.id };
+  }
   else return [400, { error: 'bad command' }];
   if (!rt.engines) return [409, { ok: false, error: NO_WINDOW_MSG }];      // no window is listening: say so instead of "ok"
   broadcast('cmd', cmd);
@@ -837,7 +864,7 @@ function runCmd(body, wide) {
 
 // ---------- phone remote ----------
 // A second server, running only while "Use my phone as a button pad" is switched on. It listens
-// on ONE address of the home network and knows five routes: the page, pair, pads, cmd, unpair.
+// on ONE address of the home network and knows seven routes: the page, pair, pads, deck, cmd, set, unpair.
 // Nothing of the server further down can be reached through it, and gate() is not loosened for it.
 // A phone proves who it is with a token it got when it was paired with the code shown in the
 // window; the token travels in a header of its own, which a foreign web page cannot send.
@@ -846,6 +873,72 @@ const PHONE_LOCKS = 3;                  // the third time in a row it stays refu
 const PHONE_PER_ADDR = 8;               // connections one device may hold at a time (64 for all of them together)
 const PHONE_BODY = 2048;                // bytes a phone may send in one request
 const PHONE_HEAD = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
+const NO_WINDOW_SET_MSG = "TalkMix's window is not open, so nothing was changed.";
+// What a paired phone may change (POST /set), and how. This is the whole list, and it is a list of its own: the
+// settings TalkMix's window may change (PATCHABLE) are not looked at here, so a setting added there is not opened
+// to phones by that.
+//   'switch'  the phone sends true or false
+//   'step'    the phone sends the word "up" or "down", never a number: the server works out the new level itself
+const PHONE_SET = { 'music.shuffle': 'switch', 'music.repeat': 'switch', 'music.send': 'step', 'music.mon': 'step' };
+const phoneSetRule = k => typeof k === 'string' && Object.prototype.hasOwnProperty.call(PHONE_SET, k) ? PHONE_SET[k] : null;      // own keys only: "constructor" is not a setting
+const PHONE_SET_MAX = 10, PHONE_SET_MS = 2000;      // changes that are let through in that time, for all phones together
+let phoneSets = [];                                 // when the last ones were let through
+// One step of a level, in whole hundredths (the window shows 0 to 150). Up: to the next ten, 100 at most; a level
+// that is at 100 or was set higher at the PC is left as it is. Down: to the ten below, 0 at least.
+//   57 -> up 60, down 50      130 -> up 130 (nothing), down 120      100 -> up 100, down 90      0 -> down 0
+function phoneStep(level, word) {
+  const n = Math.round(level * 100);
+  const m = word === 'up' ? (n < 100 ? Math.min(100, (Math.floor(n / 10) + 1) * 10) : n) : Math.max(0, (Math.ceil(n / 10) - 1) * 10);
+  return m === n ? level : m / 100;
+}
+// POST /set from a paired phone: { key, value }. Returns [status, reply]. Anything that is not exactly one of the
+// four settings above with a value of its kind is refused, and then nothing is changed.
+function phoneSet(body) {
+  const rule = phoneSetRule(body.key), v = body.value;
+  if (!rule || (rule === 'switch' ? typeof v !== 'boolean' : v !== 'up' && v !== 'down')) return [400, { error: 'bad setting' }];
+  const [a, b] = body.key.split('.'), was = state[a][b];
+  const next = rule === 'switch' ? v : phoneStep(was, v);
+  if (!rt.engines) return [409, { ok: false, error: NO_WINDOW_SET_MSG }];
+  if (next === was) return [200, { ok: true }];      // it is so already: no saving, and no news for the window
+  // Every change is saved and told to the window in full, so only so many are let through, for all phones together.
+  const now = Date.now();
+  phoneSets = phoneSets.filter(x => now - x < PHONE_SET_MS && now >= x);
+  if (phoneSets.length >= PHONE_SET_MAX) return [429, { error: 'Too many changes at once. Wait a moment, then try again.' }];
+  phoneSets.push(now);
+  const [code] = applyPatch({ [body.key]: next });      // the same way the window's own changes go, so the window hears of it as of any other
+  return code === 200 ? [200, { ok: true }] : [400, { error: 'bad setting' }];
+}
+// GET /deck for a paired phone: everything its page shows, in one answer.
+//   { open, pads: [{id,name,color}], songs: [{id,name}], missing: [ids of songs whose file is gone],
+//     music: { id, paused, pos, dur, send, mon, shuffle, repeat } }
+// Every field is picked by name: no file name, no path, no pad level, no hotkey, no device.
+// It reads what is in memory and nothing else: no file is looked at (the list of missing files is the one that is
+// kept anyway, as old as it is), the window is not asked, and no news is sent. (One thing beside it does both, as it
+// always did for /pads: the "last used" stamp of a phone, in phoneDevice, at a phone's first request and then at most
+// once in ten minutes. That is saved and told to the window like any change.)
+// The pads and songs are made into text once and kept until the deck changes (changed() and missingIds() empty
+// deckText); only "open" and "music" are worked out for each request.
+function deckPart() {
+  if (!deckText) {
+    const songs = new Set(state.music.items.map(x => x.id));
+    deckText = '"pads":' + JSON.stringify(state.pads.items.map(p => ({ id: p.id, name: p.name, color: p.color }))) +
+      ',"songs":' + JSON.stringify(state.music.items.map(x => ({ id: x.id, name: x.name }))) +
+      ',"missing":' + JSON.stringify(missList.filter(id => songs.has(id)));
+  }
+  return deckText;
+}
+// The song that is loaded, for a phone. The place in the song is worked out here, at the moment of the answer: where
+// the window said it was, plus the time since then while it plays, and never past the end. So the phone needs no
+// clock that agrees with this PC's. dur 0 = the length is not known (then there is no end to stop at).
+function nowView() {
+  const n = nowPlay;
+  if (!n || !rt.engines || !state.music.items.some(x => x.id === n.id)) return { id: '', paused: true, pos: 0, dur: 0 };
+  let pos = n.paused ? n.pos : n.pos + Math.max(0, performance.now() - n.at) / 1000;
+  pos = Math.min(pos, n.dur > 0 ? n.dur : NOW_MAX);
+  return { id: n.id, paused: n.paused, pos: Math.round(pos * 10) / 10, dur: Math.round(n.dur * 10) / 10 };
+}
+const deckJson = () => '{"open":' + (rt.engines > 0) + ',' + deckPart() + ',"music":' +
+  JSON.stringify(Object.assign(nowView(), { send: state.music.send, mon: state.music.mon, shuffle: state.music.shuffle, repeat: state.music.repeat })) + '}';
 // The page is read once and served from memory: one document, its one <style> and one <script>
 // allowed by their hashes and nothing else (no other script, no outside file, no framing).
 let PHONE_PAGE = null, PHONE_CSP = '';
@@ -958,7 +1051,7 @@ function startPhone(addr, again) {
 }
 function psend(res, code, body, headers) {
   const page = Buffer.isBuffer(body);
-  const data = page ? body : Buffer.from(JSON.stringify(body), 'utf8');
+  const data = page ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8');      // a text is JSON that is finished already (deckJson)
   res.writeHead(code, Object.assign({ 'Content-Type': page ? 'text/html; charset=utf-8' : 'application/json', 'Content-Length': data.length,
     'Content-Security-Policy': page ? PHONE_CSP : "default-src 'none'; frame-ancestors 'none'" }, PHONE_HEAD, headers));
   res.end(data);
@@ -1025,7 +1118,7 @@ async function phoneRequest(srv, req, res) {
     // the path exactly as it was sent (never tidied up, so "/x/../pads" is not "/pads")
     const route = req.method + ' ' + String(req.url).split('?')[0];
     if (route === 'GET /') return psend(res, 200, PHONE_PAGE);
-    if (!['POST /pair', 'GET /pads', 'POST /cmd', 'POST /unpair'].includes(route)) return no(404, 'not found');
+    if (!['POST /pair', 'GET /pads', 'GET /deck', 'POST /cmd', 'POST /set', 'POST /unpair'].includes(route)) return no(404, 'not found');
     const sfs = req.headers['sec-fetch-site'];          // browsers that send it say where the request was made
     if (sfs && sfs !== 'same-origin') return no(403, 'forbidden');
     const dev = route === 'POST /pair' ? null : phoneDevice(req);
@@ -1040,7 +1133,9 @@ async function phoneRequest(srv, req, res) {
     }
     if (route === 'POST /pair') return phonePair(body, res);
     if (route === 'GET /pads') return psend(res, 200, { open: rt.engines > 0, pads: state.pads.items.map(p => ({ id: p.id, name: p.name, color: p.color })) });
+    if (route === 'GET /deck') return psend(res, 200, deckJson());
     if (route === 'POST /cmd') { const [code, reply] = runCmd(body, false); return psend(res, code, code === 200 ? { ok: true } : reply); }
+    if (route === 'POST /set') return psend(res, ...phoneSet(body));
     // POST /unpair: this phone forgets TalkMix, and TalkMix forgets this phone
     const i = state.phone.devices.indexOf(dev);
     if (i >= 0) { state.phone.devices.splice(i, 1); changed(); }
@@ -1079,12 +1174,14 @@ const server = http.createServer(async (req, res) => {
           // The same window coming back (same id) replaces its old connection; any other is
           // told to wait and asks again by itself.
           const other = [...clients].find(x => x.engine);
-          if (other && c.id && other.id === c.id) { other.engine = false; try { other.res.end(); } catch { } }
+          // (it is taken off the list at once: its connection is ended here, and news written to it after that would be an error)
+          if (other && c.id && other.id === c.id) { other.engine = false; clients.delete(other); try { other.res.end(); } catch { } }
           else if (other) { res.write('retry: 2000\nevent: dup\ndata: {}\n\n'); return res.end(); }
           winKey = crypto.randomBytes(24).toString('hex');      // the accepted mixer, and nobody else, is told the window's key
           res.write(`event: key\ndata: ${JSON.stringify({ key: winKey })}\n\n`);
         }
         clients.add(c);
+        if (engine) nowPlay = null;  // what the mixer before it said was playing is forgotten: this one reports for itself
         res.write(`retry: 1000\nevent: state\ndata: ${JSON.stringify(view())}\n\n`);
         const ping = setInterval(() => res.write(': ping\n\n'), 20000);
         req.on('close', () => { clearInterval(ping); clients.delete(c); if (engine) engineCountChanged(); });
@@ -1200,6 +1297,19 @@ const server = http.createServer(async (req, res) => {
     // The next two decide which microphone Windows uses, on the word of the request (device names): so only
     // the window is believed, and it shows its key. A program that can merely reach this port is refused.
     if ((p === '/api/status' || p === '/api/fix-mic') && !fromWindow(req)) return send(res, 403, WINDOW_ONLY);
+    // What is playing: { id, paused, pos, dur }. For paired phones only (see nowPlay), and believed from the window
+    // only, with its key: any other program could otherwise make the phones show what it likes. Nothing but these
+    // four is read, no name and no path among them. The id counts only when it is the id of a song in the deck;
+    // anything else means "no song is loaded". No news is sent and nothing is saved.
+    if (p === '/api/now') {
+      if (!fromWindow(req)) return send(res, 403, WINDOW_ONLY);
+      if (typeof body.paused !== 'boolean') return send(res, 400, { error: 'bad report' });
+      const secs = v => typeof v === 'number' && isFinite(v) && v >= 0 && v <= NOW_MAX ? v : 0;
+      const id = typeof body.id === 'string' && state.music.items.some(x => x.id === body.id) ? body.id : '';
+      const dur = secs(body.dur), pos = secs(body.pos);
+      nowPlay = id ? { id, paused: body.paused, pos: dur > 0 && pos > dur ? dur : pos, dur, at: performance.now() } : null;
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/status') {   // the window reports which devices it actually opened
       const str = v => typeof v === 'string' ? v.slice(0, 200) : '';
       const mic = str(body.mic), sendTo = str(body.send);

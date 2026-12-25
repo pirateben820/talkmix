@@ -61,6 +61,7 @@ function onState(s) {
   render();
   route();
   syncTap();
+  nowSoon();      // the loaded song may have been taken out of the deck (nothing is sent when nothing changed)
 }
 let toastTimer;
 // stay: the message is kept until the next one comes (for work that can take longer than four seconds)
@@ -335,6 +336,42 @@ function musicStep(dir, auto) {
     if (i < 0) i = items.length - 1;
   }
   playTrack(items[i].id);
+}
+// What is playing, for the phone remote. The server is told which song is loaded, whether it is paused, where in
+// the song it is and how long the song is (POST /api/now): an id and three plain values, never a name or a path.
+// The server keeps that in memory and gives it to paired phones only. It is sent when something changes (a song is
+// loaded, play, pause, a jump inside the song, the length becomes known, the song ends or is removed), several
+// changes within a quarter of a second as one report, and once more every 15 seconds while a song is loaded, so a
+// report that went wrong is put right. One report is on its way at a time: what changed meanwhile is sent when it
+// has come back, and one that failed is sent again. A new connection to the server sends it afresh (the server
+// forgets what the connection before it said).
+//   sent = what the server was last told (null = nothing it can be relied on to know), at = when, on this page's clock
+//   n = how many reports were sent (the tests count them)
+const NOW = { sent: null, at: 0, busy: false, again: false, timer: null, n: 0 };
+function nowState() {
+  const m = A.musicEl, id = A.cur && S && S.music.items.some(x => x.id === A.cur) ? A.cur : '';
+  if (!id) return { id: '', paused: true, pos: 0, dur: 0 };
+  const secs = v => typeof v === 'number' && isFinite(v) && v > 0 ? Math.min(36000, Math.round(v * 100) / 100) : 0;
+  return { id, paused: m.paused, pos: secs(m.currentTime), dur: secs(m.duration) };
+}
+// the server already knows this: the same song, paused or not, the same length, and the place it works out for itself
+function nowKnown(now) {
+  const s = NOW.sent;
+  if (!s || s.id !== now.id || s.paused !== now.paused || s.dur !== now.dur) return false;
+  const where = s.paused ? s.pos : s.pos + (performance.now() - NOW.at) / 1000;
+  return Math.abs((s.dur > 0 ? Math.min(where, s.dur) : where) - now.pos) < 0.7;
+}
+function nowSoon(ms) { if (!NOW.timer) NOW.timer = setTimeout(nowSend, ms || 250); }
+function nowSend(always) {
+  clearTimeout(NOW.timer); NOW.timer = null;
+  if (A.dead || !A.key || A.lostAt || !S) return;      // not connected: the next connection sends it (see the "key" message)
+  if (NOW.busy) { NOW.again = true; return; }
+  const now = nowState();
+  if (always !== true && nowKnown(now)) return;
+  NOW.busy = true; NOW.again = false; NOW.n++;
+  const at = performance.now();
+  api('/api/now', now).then(() => { NOW.sent = now; NOW.at = at; return 250; }, () => { NOW.sent = null; return 1000; })      // failed: once more, a second later
+    .then(wait => { NOW.busy = false; if (NOW.again || !NOW.sent) nowSoon(wait); });
 }
 
 // ---------- program tap ----------
@@ -974,6 +1011,9 @@ function wire() {
   m.addEventListener('play', renderMusic); m.addEventListener('pause', renderMusic);
   m.addEventListener('play', renderStatus); m.addEventListener('pause', renderStatus);      // the status line says when music is going out
   m.addEventListener('playing', () => { A.musicFails = 0; });
+  // what is playing, for the phone remote (see nowSend): told when it changes, and every 15 seconds while a song is loaded
+  for (const what of ['loadstart', 'emptied', 'durationchange', 'play', 'playing', 'pause', 'waiting', 'seeked', 'ended', 'error']) m.addEventListener(what, () => nowSoon());
+  setInterval(() => { if (A.cur) nowSend(true); }, 15000);
   // a song that cannot be played (file moved, unknown format) must not stop the music: go on to the next
   m.addEventListener('error', () => {
     if (!A.cur) return;
@@ -1101,7 +1141,13 @@ function onCmd(c) {
   if (c.type === 'play') playPad(c.id);
   else if (c.type === 'stopPad') stopPad(c.id);
   else if (c.type === 'stopAll') stopAll();
-  else if (c.type === 'music') { if (c.action === 'toggle') musicToggle(); else musicStep(c.action === 'next' ? 1 : -1); }
+  else if (c.type === 'music') {
+    // an action this window does not know does nothing (it must never be taken for "previous")
+    if (c.action === 'toggle') musicToggle();
+    else if (c.action === 'next') musicStep(1);
+    else if (c.action === 'prev') musicStep(-1);
+    else if (c.action === 'play' && typeof c.id === 'string') playTrack(c.id);      // that song, from its start; an id that is not a song (any more) does nothing
+  }
 }
 
 // ---------- start-up, and the link to the server ----------
@@ -1112,7 +1158,7 @@ async function boot() {
   await initDevices();
   syncTap();
   // for the tests only (test/e2e.js and others drive the window through this); TalkMix itself never uses it
-  window.__tm = { A, state: () => S, playPad, stopAll, playTrack, patch, route, renderStatus, renderPhone, delayText };
+  window.__tm = { A, state: () => S, playPad, stopAll, playTrack, patch, route, renderStatus, renderPhone, delayText, now: NOW };
 }
 function shutDownMixer() {
   A.dead = true;
@@ -1140,7 +1186,7 @@ function connectEvents() {
   const es = A.es = new EventSource('/api/events?role=engine&id=' + ENGINE_ID);
   // The window's key: a new one with every connection, sent ahead of everything else. What was refused for
   // want of it (the report of the devices in use) is sent again.
-  es.addEventListener('key', e => { A.key = JSON.parse(e.data).key; A.lastStatus = null; if (phase === 2) renderStatus(); });
+  es.addEventListener('key', e => { A.key = JSON.parse(e.data).key; A.lastStatus = null; NOW.sent = null; if (phase === 2) { renderStatus(); nowSoon(); } });
   es.addEventListener('state', e => {
     const s = JSON.parse(e.data);
     A.lostAt = 0; A.refused = false;

@@ -9,7 +9,7 @@
 //   node test\gate-test.js                      checks ..\server.js
 //   node test\gate-test.js <path\to\server.js>  checks another copy (it is only read and run)
 const { spawn, execFileSync } = require('child_process');
-const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), net = require('net'), crypto = require('crypto');
 const util = require('./util');
 
 const SERVER = path.resolve(process.argv[2] || process.env.TALKMIX_TEST_SERVER || path.join(__dirname, '..', 'server.js'));
@@ -143,6 +143,19 @@ const SEED = {
 // words that must never reach an add-on: a file path, device names and ids, the phone remote's address, a phone's name
 const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|cc0000000001|127\.0\.0\.1|hotkey|"file"|"devices"|"phone"|"missing"|"music"/;
 
+// The server has a last resort: an error nobody dealt with is written down ("uncaught ...") and the server goes on.
+// caught() = how many times that happened so far. handles() = how many files, connections and the like Windows says
+// the server holds open right now (read from Windows' list of processes; the server is not asked anything).
+let serverSaid = '';
+const caught = () => (serverSaid.match(/^uncaught/gm) || []).length;
+const handles = pid => { try { return +execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${pid}).HandleCount`], { windowsHide: true }).toString().trim(); } catch { return -1; } };
+// a request for a sound file whose asker hangs up as soon as it is sent (a song that is skipped at once)
+const dropped = (p, more) => new Promise(res => {
+  const k = net.connect(PORT, '127.0.0.1');
+  k.on('error', () => { }); k.on('close', res);
+  k.on('connect', () => k.write(`GET ${p} HTTP/1.1\r\nHost: 127.0.0.1:${PORT}\r\n${more || ''}\r\n`, () => k.destroy()));
+});
+
 (async () => {
   let server = null, win = null;
   const open = [];                       // connections this test holds open, to be dropped at the end
@@ -158,8 +171,9 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
       TALKMIX_HELPER: FAKE, TALKMIX_FAKE_DIR: fakeDir, TALKMIX_DEFMIC_CHECK_MS: '300', TALKMIX_HELPER_WAIT_MS: '1500',
       TALKMIX_PHONE_HOST: '127.0.0.1', TALKMIX_PHONE_PORT: String(PPORT), APPDATA: tmp });      // APPDATA: no other program's files are in reach
     delete env.TALKMIX_NO_DEFMIC; delete env.TALKMIX_PHONE_NETS;
-    server = spawn(process.execPath, [SERVER], { env, stdio: util.OWN_STDIO, windowsHide: true });
+    server = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });      // what the server says when something goes wrong inside it is read too (see caught)
     server.gone = false; server.on('exit', () => { server.gone = true; });
+    server.stderr.on('data', d => { if (serverSaid.length < 4e6) serverSaid += d; });
     if (!(await util.ownPort(server, PORT))) throw new Error(util.portBusy(PORT));
     if (await until(async () => (await get('/api/state', null, 500)).status === 200, 8000) < 0) throw new Error('the test server did not start');
 
@@ -236,6 +250,30 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     r = await post('/api/fix-mic', {}, keyHead(win));
     check('the window\'s own "Fix it" still works', r.status === 200 && !!r.json && r.json.ok === true && r.json.wanted === true, r.text);
 
+    // ================= what is playing (told to paired phones only): the window's report =================
+    // POST /api/now says which song is loaded, whether it is paused and where it is. Only the mixer window may send
+    // it, with the key it was told. (What a phone then sees of it, and that a refused report changes nothing there,
+    // is checked in test/phone-test.js.)
+    const playing = { id: SONG.id, paused: false, pos: 3, dur: 60 }, wk = keyHead(win);
+    await sleep(500);                                      // the news of "Fix it" above has reached the stand-in window by now
+    const newsWas = win.states, fieldsWas = Object.keys(await state()).sort().join();
+    const nowNo = [];
+    for (const [who, h] of [['a program on this PC without the key', {}], ['a wrong key', { 'X-TalkMix-Key': crypto.randomBytes(24).toString('hex') }],
+      ['TalkMix\'s own page without the key', PAGE_POST], ['an add-on', EXT], ['an add-on with the key', Object.assign({}, EXT, wk)], ['an add-on marked the way Firefox marks a GET, with the key', Object.assign({}, EXT_GET, wk)],
+      ['an add-on in Edge or Chrome, with the key', Object.assign({}, EXT_CHROMIUM, wk)], ['an add-on that names TalkMix\'s page, with the key', Object.assign({}, FORGED, wk)],
+      ['a web page, with the key', Object.assign({ Origin: 'https://evil.example' }, wk)], ['a web page without an Origin, with the key', Object.assign({}, tag('empty'), wk)], ['a page of a neighbouring site, with the key', Object.assign({}, tag('empty', 'same-site'), wk)],
+      ['a frame on another site, with the key', Object.assign({}, frame('cross-site'), wk)], ['a wrong Host name, with the key', Object.assign({ Host: 'evil.example:' + PORT }, wk)]]) { const x = await post('/api/now', playing, h); if (x.status !== 403) nowNo.push(who + ': ' + x.status); }
+    const nowYes = [await post('/api/now', playing, wk), await post('/api/now', Object.assign({ name: 'A name', file: 'C:\\somewhere\\song.mp3' }, playing), Object.assign({}, PAGE_POST, wk)), await post('/api/now', { id: 'not-a-song', paused: true, pos: -1, dur: 'x' }, wk)];
+    const nowBad = [await post('/api/now', { id: SONG.id, paused: 'no', pos: 3, dur: 60 }, wk), await post('/api/now', {}, wk), await post('/api/now', '[1]', wk), await post('/api/now', '{"id":', wk)];
+    const nowGet = [(await get('/api/now', wk)).status, (await get('/api/now', Object.assign({}, PAGE_GET, wk))).status, (await get('/api/now', EXT)).status];
+    await sleep(300);
+    r = await get('/api/state'); st = await get('/api/state', EXT);
+    const nowTrace = /"pos"|"dur"|nowPlay|"now"|A name|somewhere/;
+    check('what is playing: only the mixer window may report it, with its key (' + 13 + ' others are refused, an add-on and a web page even with the key); it is in no state that is given out, and no news is sent for it',
+      nowNo.length === 0 && nowYes.every(x => x.status === 200 && x.text === '{"ok":true}') && nowBad.every(x => x.status === 400) && J(nowGet) === '[404,404,403]' && win.states === newsWas &&
+      r.status === 200 && Object.keys(r.json).sort().join() === fieldsWas && !nowTrace.test(r.text) && st.status === 200 && !nowTrace.test(st.text),
+      nowNo.join(' | ') || 'the window: ' + nowYes.map(x => x.status).join(' ') + ', not a report: ' + nowBad.map(x => x.status).join(' ') + ', as a GET: ' + nowGet.join(' ') + ', news: ' + (win.states - newsWas));
+
     // the phone remote on (127.0.0.1 only), so that there is an address, a code and a phone to keep from add-ons
     await patch({ 'phone.on': true });
     await until(async () => !!(await state()).rt.phone.url, 4000);
@@ -299,6 +337,7 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
       ['/api/pad', { id: PADS[0].id, name: 'Renamed by an add-on', hotkey: { mods: 2, vk: 121, label: 'Ctrl+F10' } }],
       ['/api/move', { kind: 'pads', id: PADS[0].id, to: 2 }], ['/api/remove', { kind: 'pads', id: PADS[2].id }], ['/api/remove', { kind: 'music', id: SONG.id }],
       ['/api/phone/new-code', {}], ['/api/phone/remove', { id: 'cc0000000001' }], ['/api/starter', {}],
+      ['/api/now', { id: SONG.id, paused: false, pos: 1, dur: 60 }], ['/api/patch', { set: { 'music.shuffle': true } }], ['/api/patch', { set: { 'music.repeat': true } }], ['/api/set', { key: 'music.shuffle', value: true }], ['/set', { key: 'music.shuffle', value: true }], ['/deck', {}],
     ];
     const got = [];
     for (const [p, body] of tries) got.push((await post(p, body, EXT)).status);
@@ -314,7 +353,7 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     await patch({ 'tap.app': 'firefox', 'tap.on': false });
     n = win.cmds.length;
     const cmds = [];
-    for (const c of [{ type: 'stopPad', id: PADS[0].id }, { type: 'music', action: 'toggle' }, { type: 'music', action: 'next' }, { type: 'play', name: 'Airhorn' }, { type: 'play', slot: 1 }, { type: 'play', id: 5 }, { type: 'play' }, { type: 'nothing' }, {}]) cmds.push((await post('/api/cmd', c, EXT)).status);
+    for (const c of [{ type: 'stopPad', id: PADS[0].id }, { type: 'music', action: 'toggle' }, { type: 'music', action: 'next' }, { type: 'play', name: 'Airhorn' }, { type: 'play', slot: 1 }, { type: 'play', id: 5 }, { type: 'play' }, { type: 'nothing' }, {}, { type: 'music', action: 'play', id: SONG.id }, { type: 'music', action: 'prev' }, { type: 'music', action: 'seek', id: SONG.id, pos: 3 }]) cmds.push((await post('/api/cmd', c, EXT)).status);
     await sleep(200);
     check('add-on: only "play this pad" and "stop all", no other command', cmds.every(x => x === 403) && win.cmds.length === n, cmds.join(' ') + ', ' + (win.cmds.length - n) + ' reached the window');
     // the same, for requests that carry no Origin but are marked by the browser the way an add-on's are
@@ -463,14 +502,27 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     win.req.destroy();
     await until(async () => (await state()).rt.engines === 0, 3000);
     r = await post('/api/status', made, { 'X-TalkMix-Key': oldKey });
+    const lateNow = await post('/api/now', { id: SONG.id, paused: false, pos: 3, dur: 60 }, { 'X-TalkMix-Key': oldKey });
     e = (await get('/api/state', EXT)).json || {};
     s = await state();
-    check('the window is closed: its key stops working, and the add-on is told the window is closed', (r.status === 403 || !oldKey) && s.rt.engines === 0 && !!e.rt && popup(e) === popup(s) && /window closed/.test(popup(e)), r.status + ' ' + (e.rt ? popup(e).slice(0, 60) : ''));
+    check('the window is closed: its key stops working, and the add-on is told the window is closed', (r.status === 403 || !oldKey) && lateNow.status === 403 && s.rt.engines === 0 && !!e.rt && popup(e) === popup(s) && /window closed/.test(popup(e)), r.status + ' ' + (e.rt ? popup(e).slice(0, 60) : ''));
     win = mixer('gate-test'); open.push(win.req);
     await until(() => win.states > 0, 3000);
     r = await post('/api/status', made, { 'X-TalkMix-Key': oldKey || 'none' });
     st = await post('/api/status', made, keyHead(win));
-    check('the window comes back: it is told a new key, the old one stays dead', /^[0-9a-f]{48}$/.test(win.key) && win.key !== oldKey && r.status === 403 && st.status === 200, 'old ' + r.status + ', new ' + st.status);
+    const nowOld = await post('/api/now', { id: SONG.id, paused: false, pos: 3, dur: 60 }, { 'X-TalkMix-Key': oldKey || 'none' }), nowNew = await post('/api/now', { id: SONG.id, paused: false, pos: 3, dur: 60 }, keyHead(win));
+    check('the window comes back: it is told a new key, the old one stays dead', /^[0-9a-f]{48}$/.test(win.key) && win.key !== oldKey && r.status === 403 && st.status === 200 && nowOld.status === 403 && nowNew.status === 200, 'old ' + r.status + ' ' + nowOld.status + ', new ' + st.status + ' ' + nowNew.status);
+    // The same window connects again while its old connection still stands (its page was loaded again, the PC slept).
+    // The old connection is ended, and no news may be written to it after that.
+    const caughtB4 = caught(), firstWin = win;
+    win = mixer('gate-test'); open.push(win.req);
+    await until(() => !!win.key && win.states > 0 && firstWin.ended, 3000);
+    await patch({ 'mic.vol': 0.9 }); await patch({ 'mic.vol': 1 });      // two pieces of news for everybody who is still on the list
+    await sleep(400);
+    const lateKey = await post('/api/now', { id: SONG.id, paused: false, pos: 3, dur: 60 }, keyHead(firstWin));
+    check('the same window connects again while its old connection stands: the old one is ended and taken off the list at once (no news is written to it, no error is left to the server\'s last resort), its key is dead, and the new one is the only mixer',
+      firstWin.ended && /^[0-9a-f]{48}$/.test(win.key) && win.key !== firstWin.key && lateKey.status === 403 && (await post('/api/now', { id: SONG.id, paused: false, pos: 3, dur: 60 }, keyHead(win))).status === 200 && (await state()).rt.engines === 1 && caught() === caughtB4,
+      'errors left to the last resort: ' + (caught() - caughtB4) + ', old key ' + lateKey.status + ', mixers ' + (await state()).rt.engines);
 
     // ================= limits =================
     const ears = [];
@@ -500,6 +552,22 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     check('uploads: two big files may be on their way in at once, a third is told to wait, and the room comes back', a1.status === -1 && a2.status === -1 && a3.status === 503 && b1.status === -1 && b2.status === -1 && r.status === 200 && tooBig.status === 413,
       [a1.status, a2.status, a3.status, b1.status, b2.status, r.status, tooBig.status].join(' '));
     if (r.json && r.json.id) await post('/api/remove', { kind: 'pads', id: r.json.id });
+    // A sound file is asked for and the asker hangs up at once, 300 times (what TalkMix's window does when songs are
+    // skipped quickly, which a paired phone can make it do). Each of those must leave nothing open in the server: a
+    // file left open for every one of them would, after some thousands, leave TalkMix unable to open any file.
+    r = await request('POST', '/api/upload?kind=music&name=Skipped.wav', { body: util.wav([[1, 0.1, 440]]), headers: { 'Content-Type': 'application/octet-stream' } });
+    const skipId = r.json && r.json.id, skipSize = util.wav([[1, 0.1, 440]]).length;
+    await sleep(600);
+    const caughtWas = caught(), heldWas = handles(server.pid);
+    for (let i = 0; i < 300; i++) await dropped('/api/file?id=' + skipId, i % 3 === 1 ? 'Range: bytes=0-\r\n' : i % 3 === 2 ? 'Range: bytes=100-2000\r\n' : '');
+    await sleep(1200);
+    const heldNow = handles(server.pid), caughtNow = caught();
+    st = await get('/api/file?id=' + skipId);
+    const part = await get('/api/file?id=' + skipId, { Range: 'bytes=100-2000' });
+    check('a sound file asked for 300 times by someone who hangs up at once: nothing is left open in the server and no error is left to its last resort; the file is still given out, whole and in part', !!skipId && heldWas > 0 && heldNow > 0 && heldNow - heldWas < 40 && caughtNow === caughtWas &&
+      st.status === 200 && +st.headers['content-length'] === skipSize && part.status === 206 && part.headers['content-range'] === 'bytes 100-2000/' + skipSize && +part.headers['content-length'] === 1901,
+      'open in the server: ' + heldWas + ' before, ' + heldNow + ' after; errors left to the last resort: ' + (caughtNow - caughtWas) + '; then ' + st.status + ' and ' + part.status);
+    if (skipId) await post('/api/remove', { kind: 'music', id: skipId });
 
     // ================= the add-on test and the real TalkMix =================
     const addonTest = fs.readFileSync(path.join(path.dirname(SERVER), 'test', 'addon-test.js'), 'utf8');
@@ -522,6 +590,7 @@ const PRIVATE = /nowhere|\.wav|\.mp3|Desk Mic|CABLE|mic-id|send-id|Secret Phone|
     // ================= nothing real =================
     const real = execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process -Filter "Name='tmhelper.exe' AND ParentProcessId=${server.pid}").Count`], { windowsHide: true }).toString().trim();
     check('the real helper was never started (no real hotkey, capture or microphone change)', real === '0' && calls().length > 0, real + ' real, ' + calls().length + ' fake calls');
+    console.log('     errors the server left to its last resort in this whole run: ' + caught());
   } catch (e) { check('test run', false, e.stack || e.message); }
   for (const q of open) try { q.destroy(); } catch { }
   if (server && !server.gone) { try { server.kill(); } catch { } await until(() => server.gone, 4000); }

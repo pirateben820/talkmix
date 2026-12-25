@@ -13,56 +13,152 @@
 :root { --bg: #111317; --card: #1a1d23; --line: #2a2f38; --text: #e8eaee; --dim: #9aa3b2; --accent: #4f8cff; --ok: #3fb96b; --warn: #f0a93b; --bad: #e5484d; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
-body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
-header { padding: 12px 14px 4px; padding-top: calc(12px + env(safe-area-inset-top)); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; overscroll-behavior-y: contain; }
+/* The page itself never scrolls: each tab is its own scroll area, and a pull down does not load the page anew. */
+body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior-y: contain; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; padding: 6px 14px 0; padding-top: calc(6px + env(safe-area-inset-top)); padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
 h1 { margin: 0; font-size: 19px; font-weight: 650; }
-#status { margin: 6px 0 0; padding: 8px 10px; border-radius: 9px; background: #3a2e14; border: 1px solid #6b5420; color: #ffe2a8; font-size: 14px; }
+#status { flex: none; margin: 6px 14px 0; padding: 8px 10px; border-radius: 9px; background: #3a2e14; border: 1px solid #6b5420; color: #ffe2a8; font-size: 14px; }
 button, input { font: inherit; color: var(--text); touch-action: manipulation; }
 button { border: 0; border-radius: 10px; background: var(--accent); cursor: pointer; -webkit-user-select: none; user-select: none; }
 button:disabled { opacity: .5; }
-button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); -webkit-appearance: none; appearance: none; }
 
-#pair { flex: 1; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; max-width: 420px; width: 100%; margin: 0 auto; }
+#pair { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; max-width: 420px; width: 100%; margin: 0 auto; }
+#pair > * { flex: none; }
 #pair p { margin: 0; }
 #code { font-size: 30px; text-align: center; letter-spacing: .18em; font-variant-numeric: tabular-nums; min-height: 64px; }
 #pairBtn { min-height: 56px; font-size: 18px; font-weight: 600; }
 #pairMsg { color: #ffd4d6; min-height: 1.4em; }
 .dim { color: var(--dim); font-size: 14px; }
 .plain { padding: 14px; }
+#forget { flex: 0 1 auto; min-width: 44px; min-height: 44px; padding: 0 0 0 12px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1.15; text-align: right; text-decoration: underline; }
 
-#deck { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* Paired: the open tab on top (#stage), under it the song line, the bar and the tabs. */
+#deck { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+#stage { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.view { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; }
+
+/* Pads */
 #top { padding: 8px 14px 0; }
 #grid { padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
 .pad { min-height: 84px; padding: 10px; display: flex; align-items: flex-start; text-align: left; background: var(--line); color: #fff; font-weight: 600; font-size: 16px; line-height: 1.2; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
 .pad span { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; pointer-events: none; }
 .pad.light { color: #111317; text-shadow: none; }
 .pad:active { filter: brightness(1.15); }
-.pad.hit { animation: hit .45s ease-out; }
-.pad.no { animation: no .45s ease-out; }
+#none, #snone { margin: 0; padding: 4px 14px 12px; }
+#snone { padding-top: 12px; }
+
+/* Music: the list of songs, and the player panel. On a tall screen (from 700 px high) the panel stays at the bottom
+   of the tab. On a shorter one it comes first and scrolls away with the list, so the list can have the whole tab, and
+   its two levels are folded away behind the button "Loudness", so songs show under it from the start. */
+#mwrap { display: flex; flex-direction: column; min-height: 100%; }
+#mwrap > * { flex: none; }
+#mTop { order: 1; padding: 8px 14px 0; }
+#songs { order: 2; }
+#snone { order: 3; }
+#mFoot { order: 4; padding: 4px 14px 12px; text-align: center; }
+#mFoot:empty { display: none; }
+#mFoot #forget { padding: 0 12px; text-align: center; }
+#panel { order: 5; margin-top: auto; position: -webkit-sticky; position: sticky; bottom: 0; z-index: 1; padding: 10px 14px; background: var(--card); border-top: 1px solid var(--line); }
+.song { display: flex; align-items: center; gap: 10px; width: 100%; height: 56px; min-height: 56px; padding: 0 14px; border-radius: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; font-size: 16px; }
+.song:active { background: #20242c; }
+.nm { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.song .st { flex: none; color: #9dbdff; font-size: 13px; pointer-events: none; }
+.song.cur { background: var(--card); box-shadow: inset 4px 0 0 var(--accent); font-weight: 600; }
+.song.gone .nm { opacity: .45; }
+/* no answer came: the page no longer knows what is playing, so the mark on the row and the play or pause sign go pale */
+#deck.stale .song.cur { box-shadow: inset 4px 0 0 var(--line); }
+#deck.stale #mToggle svg { opacity: .4; }
+.tm { flex: none; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.idle .nm { color: var(--dim); font-weight: 400; }
+.prog { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; pointer-events: none; }
+.prog i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); }
+.prog.off { visibility: hidden; }
+/* an answer did not come, or TalkMix's window is not open: the time and the progress line are hidden, not left standing */
+#deck.stale .live { visibility: hidden; }
+#pHead { display: flex; align-items: baseline; gap: 10px; min-height: 24px; font-weight: 600; }
+#pProg { margin: 6px 0 10px; }
+#pCtl { display: flex; flex-wrap: wrap; gap: 8px; }
+#pTrans { display: flex; gap: 8px; }
+#pTrans:empty { display: none; }
+.tog { flex: 1 1 110px; min-width: 0; min-height: 44px; background: var(--line); font-size: 15px; font-weight: 600; }
+.tog[aria-pressed="true"] { background: var(--accent); color: #fff; }
+#lvlBtn { display: none; }
+#lvlBtn[aria-expanded="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+#levels { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fit, minmax(264px, 1fr)); gap: 6px 24px; }
+.lvl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lvl .lb { flex: 0 0 76px; font-size: 14px; }
+.step { flex: 0 0 48px; width: 48px; min-height: 44px; padding: 0; background: var(--line); font-size: 22px; font-weight: 600; line-height: 1; }
+.segs { flex: 1; min-width: 0; display: flex; gap: 2px; height: 14px; }
+.segs i { flex: 1; min-width: 0; border-radius: 2px; background: var(--line); }
+.segs i.on { background: var(--accent); }
+.num { flex: 0 0 42px; text-align: right; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
+.num::after { content: '%'; }      /* as the PC shows it: 50% */
+.num:empty::after { content: none; }
+
+/* The song line: on the Pads tab only. Its height is always kept, so the pads never jump when a song starts. */
+#now { flex: none; position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 0; border-top: 1px solid var(--line); background: var(--card); text-align: left; font-size: 15px; }
+#now .prog { position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 0; }
+#deck[data-tab="music"] #now { display: none; }
+
+/* The bar (previous, play or pause, next, Stop all), and under it the tabs. */
+#bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--card); border-top: 1px solid var(--line); }
+.round { flex: 0 0 56px; width: 56px; min-height: 56px; padding: 0; border-radius: 50%; background: var(--line); display: flex; align-items: center; justify-content: center; }
+.round svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
+#pTrans .round { flex-basis: 48px; width: 48px; min-height: 48px; }
+#mToggle .iPause, #mToggle.playing .iPlay { display: none; }
+#mToggle.playing .iPause { display: inline; }
+#stopAll { flex: 1; min-width: 0; min-height: 56px; background: #7a2327; color: #fff; font-weight: 650; font-size: 17px; }
+#tabs { display: flex; background: #0c0e11; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabb { flex: 1 1 0; min-width: 0; min-height: 56px; border-radius: 0; background: transparent; color: var(--dim); font-size: 15px; font-weight: 600; box-shadow: inset 0 3px 0 transparent; }
+.tabb.on { color: #fff; background: var(--card); box-shadow: inset 0 3px 0 var(--accent); }
+
+/* A press that was taken flashes; one that was refused shakes. */
+button.hit { animation: glow .35s ease-out; }
+.pad.hit, .song.hit { animation: hit .45s ease-out; }
+button.no { animation: no .45s ease-out; }
+@keyframes glow { 0% { box-shadow: 0 0 0 4px #fff; } 100% { box-shadow: 0 0 0 0 #fff; } }
 @keyframes hit { 0% { box-shadow: inset 0 0 0 4px #fff; transform: scale(.95); } 100% { box-shadow: inset 0 0 0 0 #fff; transform: none; } }
 @keyframes no { 0% { box-shadow: inset 0 0 0 4px var(--bad); } 30% { transform: translateX(-4px); } 60% { transform: translateX(4px); } 100% { box-shadow: inset 0 0 0 0 var(--bad); transform: none; } }
-#none { margin: 0; padding: 4px 14px 12px; }
-#foot { margin-top: auto; padding: 8px 14px 14px; text-align: center; }
-#forget { background: transparent; color: var(--dim); font-size: 14px; min-height: 44px; padding: 0 12px; text-decoration: underline; }
+/* The line that says why a press was refused. It lies over the title line, where nothing is pressed in a hurry, and
+   it never takes a tap: a tap on it goes to what is under it. */
+#toast { position: fixed; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); top: calc(4px + env(safe-area-inset-top)); z-index: 5; pointer-events: none; padding: 8px 12px; border-radius: 10px; background: #3b1c1f; border: 1px solid #6e2c31; color: #ffd4d6; font-size: 14px; text-align: center; }
 
-#bar { position: -webkit-sticky; position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 10px 14px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
-#bar button { min-height: 56px; }
-#bar .round { flex: 0 0 56px; width: 56px; padding: 0; border-radius: 50%; background: var(--line); display: flex; align-items: center; justify-content: center; }
-#bar .round svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
-#stopAll { flex: 1; min-width: 0; background: #7a2327; color: #fff; font-weight: 650; font-size: 17px; }
-#bar button.hit { animation: glow .35s ease-out; }
-@keyframes glow { 0% { box-shadow: 0 0 0 4px #fff; } 100% { box-shadow: 0 0 0 0 #fff; } }
-#toast { position: fixed; left: 14px; right: 14px; bottom: calc(92px + env(safe-area-inset-bottom)); padding: 12px 14px; border-radius: 10px; background: #3b1c1f; border: 1px solid #6e2c31; color: #ffd4d6; text-align: center; z-index: 5; }
 @media (max-width: 339px) { #grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
+@media (max-height: 699px) {
+  #panel { order: 0; position: static; margin-top: 0; border-top: 0; border-bottom: 1px solid var(--line); }
+  #lvlBtn { display: block; }
+  .tog { flex-basis: 84px; }      /* three in one row, also on a screen 320 px wide */
+  #panel:not(.open) #levels { display: none; }
+  /* while the songs are searched the panel makes room, so the search box and what it finds are at the top, above the keyboard */
+  #deck.find #panel { display: none; }
+}
+/* A short screen (a phone held sideways): no title line and no song line; the tabs, play or pause and "Stop all"
+   share one row. The script moves previous and next into the Music tab, and "Remove this phone" to its end. */
+@media (max-height: 479px) {
+  body.on > header, #now { display: none; }
+  #dock { display: flex; align-items: stretch; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  #tabs { order: -1; flex: 1 1 0; min-width: 0; border-top: 0; padding-bottom: 0; }
+  #bar { flex: 1 1 0; min-width: 0; padding: 4px 14px; border-top: 0; }
+  #bar .round { flex-basis: 48px; width: 48px; min-height: 48px; }
+  #stopAll { min-height: 48px; }
+  /* the panel as low as it goes, so songs show under it: the two levels side by side where there is room for both */
+  #panel { padding: 4px 14px; }
+  #pProg { margin: 2px 0 4px; }
+  #mTop { padding-top: 4px; }
+  #levels { margin-top: 6px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 16px; }
+  .lvl .lb { flex-basis: 66px; }
+}
 </style>
 </head>
 <body>
-<header>
+<header id="head">
   <h1>TalkMix</h1>
-  <p id="status" role="status" hidden></p>
+  <button id="forget" type="button" hidden>Remove this phone</button>
 </header>
+<p id="status" role="status" hidden></p>
 
 <main id="pair" hidden>
   <p><label for="code">Type the code shown in TalkMix on your PC</label></p>
@@ -72,34 +168,73 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
   <p class="dim">In TalkMix, open "Devices &amp; setup" and look under "Phone remote". This phone must be on the same Wi-Fi as the PC.</p>
 </main>
 
-<main id="deck" hidden>
-  <div id="top"><input id="q" type="search" placeholder="Search pads" aria-label="Search pads" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
-  <div id="grid"></div>
-  <p id="none" class="dim" hidden></p>
-  <div id="foot"><button id="forget" type="button">Remove this phone</button></div>
-  <div id="bar">
-    <button id="mPrev" class="round" type="button" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
-    <button id="mToggle" class="round" type="button" aria-label="Play or pause the music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5l9 7-9 7zM14 5h3v14h-3zM19 5h3v14h-3z"/></svg></button>
-    <button id="mNext" class="round" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
-    <button id="stopAll" type="button">Stop all</button>
+<main id="deck" data-tab="pads" hidden>
+  <div id="stage">
+    <!-- One section per tab: id "view-" + its name. A further tab is one more section here, one more button in
+         #tabs and one more name in TABS in the script. -->
+    <section id="view-pads" class="view" role="tabpanel" aria-labelledby="tab-pads">
+      <div id="top"><input id="q" type="search" placeholder="Search pads" aria-label="Search pads" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
+      <div id="grid"></div>
+      <p id="none" class="dim" hidden></p>
+    </section>
+    <section id="view-music" class="view" role="tabpanel" aria-labelledby="tab-music" hidden>
+      <div id="mwrap">
+        <div id="panel">
+          <div id="pHead" class="idle"><span id="pName" class="nm">Nothing playing</span><span id="pTime" class="tm live"></span></div>
+          <div id="pProg" class="prog live off" aria-hidden="true"><i id="pFill"></i></div>
+          <div id="pCtl"><div id="pTrans"></div><button id="shuffle" class="tog" type="button" aria-pressed="false">Shuffle</button><button id="repeat" class="tog" type="button" aria-pressed="false">Repeat</button><button id="lvlBtn" class="tog" type="button" aria-expanded="false" aria-controls="levels">Loudness</button></div>
+          <div id="levels">
+            <div class="lvl" role="group" aria-label="They hear, for the music"><span class="lb">They hear</span><button id="sendDown" class="step" type="button" aria-label="They hear: quieter" disabled>&minus;</button><span id="sendBar" class="segs" aria-hidden="true"></span><span id="sendNum" class="num"></span><button id="sendUp" class="step" type="button" aria-label="They hear: louder" disabled>+</button></div>
+            <div class="lvl" role="group" aria-label="You hear, for the music"><span class="lb">You hear</span><button id="monDown" class="step" type="button" aria-label="You hear: quieter" disabled>&minus;</button><span id="monBar" class="segs" aria-hidden="true"></span><span id="monNum" class="num"></span><button id="monUp" class="step" type="button" aria-label="You hear: louder" disabled>+</button></div>
+          </div>
+        </div>
+        <div id="mTop"><input id="sq" type="search" placeholder="Search songs" aria-label="Search songs" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" hidden></div>
+        <div id="songs"></div>
+        <p id="snone" class="dim" hidden></p>
+        <div id="mFoot"></div>
+      </div>
+    </section>
+  </div>
+  <button id="now" class="idle" type="button"><span id="nowProg" class="prog live off" aria-hidden="true"><i id="nowFill"></i></span><span id="nowName" class="nm">Nothing playing</span><span id="nowTime" class="tm live"></span></button>
+  <div id="dock">
+    <div id="bar">
+      <button id="mPrev" class="round" type="button" aria-label="Previous song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
+      <button id="mToggle" class="round" type="button" aria-label="Play the music"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="iPlay" d="M7 4.5v15l12-7.5z"/><path class="iPause" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>
+      <button id="mNext" class="round" type="button" aria-label="Next song"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+      <button id="stopAll" type="button">Stop all</button>
+    </div>
+    <div id="tabs" role="tablist">
+      <button id="tab-pads" class="tabb on" type="button" role="tab" aria-selected="true" aria-controls="view-pads">Pads</button>
+      <button id="tab-music" class="tabb" type="button" role="tab" aria-selected="false" aria-controls="view-music">Music</button>
+    </div>
   </div>
 </main>
-
 <div id="toast" role="alert" hidden></div>
+
 <noscript><p class="dim plain">This page needs JavaScript switched on.</p></noscript>
 
 <script>
 (function () {
   'use strict';
-  // TalkMix's phone remote. It can do five things, all on the address this page came from:
-  // pair (POST /pair), list the pads (GET /pads), press (POST /cmd), and forget (POST /unpair).
-  // Every name is put on the page with textContent.
+  // TalkMix's phone remote. Everything it does goes to the address this page came from, and to nothing else:
+  // pair (POST /pair), ask what to show (GET /deck), press (POST /cmd), change one of four music settings
+  // (POST /set: Shuffle, Repeat, and "up" or "down" for the two music levels, never a number), and forget
+  // (POST /unpair). Every name is put on the page with textContent.
+  // The part of the address after "#" is kept for the pairing code: the tabs do not use it.
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = 'talkmix.phone.token';
+  var KEY = 'talkmix.phone.token', TABKEY = 'talkmix.phone.tab';
+  var TABS = ['pads', 'music'];   // one name per tab: its button is "tab-" + name, its screen "view-" + name
   var NET = 'Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi-Fi? If both are fine, point the camera at the square in TalkMix again.';
   var mem = null;                 // the token, when this browser will not keep anything (some private tabs)
-  var padSig = null, pairing = false, loading = false, toastTimer = 0, forgetTimer = 0;
+  var padSig = null, songSig = null, pairing = false, toastTimer = 0, forgetTimer = 0, findTimer = 0;
   var linkCode = '';              // a code from the address that has not been used (this phone was paired already when it came)
+  var scrolls = {};               // how far each tab was scrolled when it was left
+  var rows = Object.create(null), names = Object.create(null), gone = Object.create(null);      // the songs, by id: row, name, "its file is missing"
+  var M = null, Mat = 0;          // the music as TalkMix last told it, and when that answer came (this page's own clock)
+  // Answers of GET /deck. presses = how many presses have been answered; an answer that was asked for before the
+  // last of them may show the time before that press, and is thrown away. asked/shown number the questions, so an
+  // older answer never replaces a newer one.
+  var presses = 0, asked = 0, shown = 0, asking = 0;
 
   function token() { try { return localStorage.getItem(KEY) || mem; } catch (e) { return mem; } }
   function keep(t) { mem = t; try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY); } catch (e) { } }
@@ -129,11 +264,15 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
     el.classList.add(cls);
     setTimeout(function () { el.classList.remove(cls); }, 500);
   }
+  // a short buzz, where the phone has one and lets a page use it
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } }
+  function refuse(el, text) { flash(el, 'no'); buzz([30, 60, 30]); toast(text); }
 
   // ---- not paired ----
   function showPair(msg) {
-    padSig = null; status('');
-    $('deck').hidden = true; $('toast').hidden = true; $('pair').hidden = false;
+    padSig = null; songSig = null; status('');
+    document.body.classList.remove('on');
+    $('deck').hidden = true; $('toast').hidden = true; $('forget').hidden = true; $('pair').hidden = false;
     $('pairMsg').textContent = msg || '';
   }
   function myName() {
@@ -149,7 +288,7 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
     pairing = true; $('pairBtn').disabled = true; $('pairMsg').textContent = '';
     try {
       var r = await api('POST', '/pair', { code: code, name: myName() }, true);
-      if (r.status === 200 && typeof r.json.token === 'string') { keep(r.json.token); $('code').value = ''; showDeck(); refresh(); }
+      if (r.status === 200 && typeof r.json.token === 'string') { keep(r.json.token); $('code').value = ''; showDeck(); refresh(true); }
       else { $('pairMsg').textContent = r.json.error || 'That did not work. Try again.'; $('code').value = ''; }
     } catch (e) { $('pairMsg').textContent = NET; }
     pairing = false; $('pairBtn').disabled = false;
@@ -162,16 +301,53 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
   }
 
   // ---- paired ----
-  function showDeck() { $('pair').hidden = true; $('deck').hidden = false; }
-  function filter() {
-    var q = $('q').value.trim().toLowerCase(), shown = 0, all = $('grid').children;
-    for (var i = 0; i < all.length; i++) { var hit = !q || all[i].textContent.toLowerCase().indexOf(q) >= 0; all[i].hidden = !hit; if (hit) shown++; }
-    $('none').textContent = !all.length ? 'No pads yet. Add sounds in TalkMix on your PC.' : 'No pad has that name.';
-    $('none').hidden = shown > 0;
+  function showDeck() { document.body.classList.add('on'); $('pair').hidden = true; $('forget').hidden = false; $('deck').hidden = false; }
+
+  // The tabs. One tap swaps the screen: nothing is loaded and nothing is asked. The open tab is kept for as long
+  // as this browser tab lives (so a reload, or a pull down by accident, comes back to it); a new one opens on Pads.
+  function savedTab() { try { var t = sessionStorage.getItem(TABKEY); return TABS.indexOf(t) >= 0 ? t : TABS[0]; } catch (e) { return TABS[0]; } }
+  function show(name) {
+    if (TABS.indexOf(name) < 0) name = TABS[0];
+    TABS.forEach(function (t) { var v = $('view-' + t); if (!v.hidden) scrolls[t] = v.scrollTop; });
+    $('deck').setAttribute('data-tab', name);
+    TABS.forEach(function (t) {
+      var on = t === name, v = $('view-' + t), b = $('tab-' + t);
+      v.hidden = !on;
+      if (on) v.scrollTop = scrolls[t] || 0;      // each tab is its own scroll area and keeps its place
+      b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    try { sessionStorage.setItem(TABKEY, name); } catch (e) { }
   }
-  function render(d) {
-    var pads = Array.isArray(d.pads) ? d.pads : [];
-    status(d.open ? '' : "TalkMix's window is not open on your PC, so nothing will play.");
+  // A short screen (under 480 px high): previous and next live in the Music tab, and "Remove this phone" at its
+  // end, because the title line is not shown there. Play or pause stays in the bar, beside "Stop all", so it is in
+  // reach on every tab. On every other screen all three are in the bar, and "Remove this phone" in the title line.
+  var low = window.matchMedia ? window.matchMedia('(max-height: 479px)') : null;
+  function place() {
+    var s = !!(low && low.matches);
+    ['mPrev', 'mToggle', 'mNext'].forEach(function (id) { if (s && id !== 'mToggle') $('pTrans').appendChild($(id)); else $('bar').insertBefore($(id), $('stopAll')); });
+    (s ? $('mFoot') : $('head')).appendChild($('forget'));
+  }
+  // The songs are being searched (the box has the cursor, or writing in it). On a screen under 700 px high the panel
+  // then makes room (see the style), so what is found is not behind the phone's keyboard.
+  function finding() {
+    var on = !$('sq').hidden && (document.activeElement === $('sq') || $('sq').value.trim() !== ''), was = $('deck').classList.contains('find');
+    $('deck').classList.toggle('find', on);
+    if (on && !was) $('view-music').scrollTop = 0;
+  }
+
+  function filter() {
+    var q = $('q').value.trim().toLowerCase(), n = 0, all = $('grid').children;
+    for (var i = 0; i < all.length; i++) { var hit = !q || all[i].textContent.toLowerCase().indexOf(q) >= 0; all[i].hidden = !hit; if (hit) n++; }
+    $('none').textContent = !all.length ? 'No pads yet. Add sounds in TalkMix on your PC.' : 'No pad has that name.';
+    $('none').hidden = n > 0;
+  }
+  function filterSongs() {
+    var q = $('sq').hidden ? '' : $('sq').value.trim().toLowerCase(), n = 0, all = $('songs').children;
+    for (var i = 0; i < all.length; i++) { var hit = !q || all[i].firstChild.textContent.toLowerCase().indexOf(q) >= 0; all[i].hidden = !hit; if (hit) n++; }
+    $('snone').textContent = !all.length ? 'No songs yet. Add music in TalkMix on your PC.' : 'No song has that name.';
+    $('snone').hidden = n > 0;
+  }
+  function renderPads(pads) {
     // the buttons are built again only when a pad changed, so a press is never lost to a refresh
     var sig = JSON.stringify(pads);
     if (sig === padSig) return;
@@ -187,31 +363,131 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
       // dark writing on a light pad (yellow, orange, green), white on the others
       var n = parseInt(c.slice(1), 16), lum = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
       if (lum > 125) b.classList.add('light');
-      b.onclick = function () { press(b, { type: 'play', id: p.id }); };
+      b.onclick = function () { send(b, '/cmd', { type: 'play', id: p.id }); };
       grid.appendChild(b);
     });
     filter();
   }
-  async function refresh() {
-    if (loading || !token()) return;
-    loading = true;
-    try {
-      var r = await api('GET', '/pads');
-      if (r.status === 401) removed();
-      else if (r.status === 200) { linkCode = ''; render(r.json); }      // TalkMix knows this phone: a code from the address is not needed, and is forgotten
-      else status('TalkMix gave an answer this page does not understand. Load the page again.');
-    } catch (e) { if (token()) status(NET); }
-    loading = false;
+  function renderSongs(songs, missing) {
+    var sig = JSON.stringify([songs, missing]);
+    if (sig === songSig) return;
+    songSig = sig;
+    rows = Object.create(null); names = Object.create(null); gone = Object.create(null);
+    missing.forEach(function (id) { gone[id] = true; });
+    var box = $('songs'); box.textContent = '';
+    songs.forEach(function (s) {
+      var b = document.createElement('button'), nm = document.createElement('span'), st = document.createElement('span');
+      nm.className = 'nm'; nm.textContent = String(s.name);
+      st.className = 'st live';
+      b.type = 'button'; b.className = 'song'; b.appendChild(nm); b.appendChild(st);
+      // a song whose file is gone is dimmed, and a tap says why instead of asking TalkMix for it
+      if (gone[s.id]) { b.classList.add('gone'); b.setAttribute('aria-label', String(s.name) + ', the file is missing'); }
+      b.onclick = function () {
+        if (gone[s.id]) refuse(b, "That song's file is missing.");
+        else send(b, '/cmd', { type: 'music', action: 'play', id: s.id });      // that song, from its start
+      };
+      box.appendChild(b); rows[s.id] = b; names[s.id] = String(s.name);
+    });
+    $('sq').hidden = songs.length < 9;      // a short list needs no search box
+    filterSongs(); finding();
   }
-  async function press(el, cmd) {
-    flash(el, 'hit');
+
+  // Where the loaded song is right now: where TalkMix said it was, plus the time since that answer while it plays.
+  function posNow() {
+    var p = M.paused ? M.pos : M.pos + (performance.now() - Mat) / 1000;
+    return M.dur > 0 && p > M.dur ? M.dur : p;      // a length of 0 means "not known": then there is no end to stop at
+  }
+  function clock(t) {
+    t = Math.max(0, Math.floor(t));
+    var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+  // the song's name, its time and the progress line, in the song line (Pads tab) and in the panel (Music tab)
+  function paint() {
+    var has = !!(M && typeof M.id === 'string' && M.id && rows[M.id]);
+    var name = has ? names[M.id] : 'Nothing playing', pos = has ? posNow() : 0, dur = has && M.dur > 0 ? M.dur : 0;
+    var time = has ? clock(pos) + (dur ? ' / ' + clock(dur) : '') : '', part = dur ? Math.min(1, pos / dur) : 0;
+    [['now', 'nowName', 'nowTime', 'nowProg', 'nowFill'], ['pHead', 'pName', 'pTime', 'pProg', 'pFill']].forEach(function (x) {
+      $(x[0]).classList.toggle('idle', !has);
+      if ($(x[1]).textContent !== name) $(x[1]).textContent = name;
+      if ($(x[2]).textContent !== time) $(x[2]).textContent = time;
+      $(x[3]).classList.toggle('off', !dur);
+      $(x[4]).style.transform = 'scaleX(' + part.toFixed(4) + ')';
+    });
+    // play or pause shows what a press would do
+    var playing = has && !M.paused;
+    $('mToggle').classList.toggle('playing', playing);
+    $('mToggle').setAttribute('aria-label', playing ? 'Pause the music' : 'Play the music');
+  }
+  // the loaded song's row carries a mark and the word "playing" or "paused"
+  function mark() {
+    var id = M && typeof M.id === 'string' ? M.id : '';
+    for (var k in rows) {
+      var on = k === id;
+      rows[k].classList.toggle('cur', on);
+      rows[k].lastChild.textContent = on ? (M.paused ? 'paused' : 'playing') : '';
+      if (on) rows[k].setAttribute('aria-current', 'true'); else rows[k].removeAttribute('aria-current');
+    }
+  }
+  // one of the two music levels: the PC's own number (0 to 150) and ten segments
+  function level(k) {
+    var ok = !!M && typeof M[k] === 'number', n = ok ? Math.round(M[k] * 100) : 0;
+    var lit = n > 0 ? Math.max(1, Math.min(10, Math.round(n / 10))) : 0, segs = $(k + 'Bar').children;
+    for (var i = 0; i < segs.length; i++) segs[i].classList.toggle('on', i < lit);
+    $(k + 'Num').textContent = ok ? String(n) : '';
+    $(k + 'Down').disabled = !ok || n <= 0;
+    $(k + 'Up').disabled = !ok || n >= 100;      // from a phone a level never goes above 100
+  }
+  function toggles() {
+    $('shuffle').setAttribute('aria-pressed', M && M.shuffle === true ? 'true' : 'false');
+    $('repeat').setAttribute('aria-pressed', M && M.repeat === true ? 'true' : 'false');
+  }
+  // live = the last question was answered and TalkMix's window is open. If not, the time and the progress line are hidden.
+  function setLive(on) { $('deck').classList.toggle('stale', !on); }
+  function render(d) {
+    status(d.open ? '' : "TalkMix's window is not open on your PC, so nothing will play.");
+    renderPads(Array.isArray(d.pads) ? d.pads : []);
+    renderSongs(Array.isArray(d.songs) ? d.songs : [], Array.isArray(d.missing) ? d.missing : []);
+    M = d.music && typeof d.music === 'object' ? d.music : null; Mat = performance.now();
+    setLive(!!d.open);
+    toggles(); level('send'); level('mon'); mark(); paint();
+  }
+  // Asks TalkMix what to show. must = ask even while another question is on its way (after a press).
+  async function refresh(must) {
+    if (!token() || (asking && !must)) return;
+    var p = presses, n = ++asked;
+    asking++;
     try {
-      var r = await api('POST', '/cmd', cmd);
-      if (r.status === 401) return removed();
-      if (r.status === 404) { flash(el, 'no'); toast('That pad is no longer in TalkMix.'); }
-      else if (r.status !== 200) { flash(el, 'no'); toast(r.json.error || 'That did not work.'); }
-    } catch (e) { flash(el, 'no'); toast(NET); }
-    refresh();
+      var r = await api('GET', '/deck');
+      if (r.status === 401) removed();
+      else if (p !== presses || n < shown) { }      // asked before the last press was answered, or older than what is shown: thrown away
+      else if (r.status === 200) { shown = n; linkCode = ''; render(r.json); }      // TalkMix knows this phone: a code from the address is not needed, and is forgotten
+      else { status('TalkMix gave an answer this page does not understand. Load the page again.'); setLive(false); }
+    } catch (e) { if (token() && p === presses && n >= shown) { status(NET); setLive(false); } }
+    asking--;
+  }
+  // A press. It flashes and buzzes at once; if TalkMix refuses it, it shakes and the reason is shown.
+  // Afterwards TalkMix is asked what to show, and after a music press once more half a second later (TalkMix's
+  // window reports a new song a moment after it started it).
+  async function send(el, path, body) {
+    var ok = false, music = path === '/cmd' && body.type === 'music';
+    flash(el, 'hit'); buzz(15);
+    try {
+      var r = await api('POST', path, body);
+      presses++;
+      if (r.status === 401) { removed(); return false; }
+      if (r.status === 200) ok = true;
+      else if (r.status === 404) refuse(el, music ? 'That song is no longer in TalkMix.' : 'That pad is no longer in TalkMix.');
+      else refuse(el, r.status !== 400 && r.json.error || 'That did not work.');
+    } catch (e) { presses++; status(NET); setLive(false); refuse(el, 'No answer from TalkMix.'); }      // the banner says the rest
+    refresh(true);
+    if (music) setTimeout(function () { refresh(true); }, 500);
+    return ok;
+  }
+  // Shuffle or Repeat: the other of what TalkMix last said
+  async function flip(el, k) {
+    var want = !(M && M[k] === true);
+    if (await send(el, '/set', { key: 'music.' + k, value: want }) && M) { M[k] = want; toggles(); }
   }
 
   $('code').oninput = function () {
@@ -222,17 +498,33 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
   $('code').onkeydown = function (e) { if (e.key === 'Enter') pair(this.value); };
   $('pairBtn').onclick = function () { pair($('code').value); };
   $('q').oninput = filter;
-  $('stopAll').onclick = function () { press(this, { type: 'stopAll' }); };
-  $('mPrev').onclick = function () { press(this, { type: 'music', action: 'prev' }); };
-  $('mToggle').onclick = function () { press(this, { type: 'music', action: 'toggle' }); };
-  $('mNext').onclick = function () { press(this, { type: 'music', action: 'next' }); };
+  $('sq').oninput = function () { filterSongs(); finding(); };
+  $('sq').onfocus = finding;
+  // (a moment later, not at once: a tap on a song takes the cursor out of the box, and the list must not move under that tap)
+  $('sq').onblur = function () { clearTimeout(findTimer); findTimer = setTimeout(finding, 300); };
+  $('stopAll').onclick = function () { send(this, '/cmd', { type: 'stopAll' }); };
+  $('mPrev').onclick = function () { send(this, '/cmd', { type: 'music', action: 'prev' }); };
+  $('mToggle').onclick = function () { send(this, '/cmd', { type: 'music', action: 'toggle' }); };
+  $('mNext').onclick = function () { send(this, '/cmd', { type: 'music', action: 'next' }); };
+  $('shuffle').onclick = function () { flip(this, 'shuffle'); };
+  $('repeat').onclick = function () { flip(this, 'repeat'); };
+  // "Loudness" (only on a screen under 700 px high): shows or folds away the two levels. Nothing is asked for it.
+  $('lvlBtn').onclick = function () { var open = !$('panel').classList.contains('open'); $('panel').classList.toggle('open', open); this.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+  // a level: the word "up" or "down" is sent, never a number. TalkMix works out the new level itself.
+  ['send', 'mon'].forEach(function (k) {
+    for (var i = 0; i < 10; i++) $(k + 'Bar').appendChild(document.createElement('i'));
+    $(k + 'Down').onclick = function () { send(this, '/set', { key: 'music.' + k, value: 'down' }); };
+    $(k + 'Up').onclick = function () { send(this, '/set', { key: 'music.' + k, value: 'up' }); };
+  });
+  TABS.forEach(function (t) { $('tab-' + t).onclick = function () { show(t); }; });
+  $('now').onclick = function () { show('music'); };
   // asked twice, so a slip of the thumb does not unpair the phone
   $('forget').onclick = async function () {
     var b = this;
     clearTimeout(forgetTimer);
     if (!b.armed) { b.armed = true; b.textContent = 'Tap again to remove this phone'; forgetTimer = setTimeout(function () { b.armed = false; b.textContent = 'Remove this phone'; }, 4000); return; }
     b.armed = false; b.textContent = 'Remove this phone';
-    try { await api('POST', '/unpair', {}); } catch (e) { toast(NET); return; }
+    try { await api('POST', '/unpair', {}); } catch (e) { toast('No answer from TalkMix. Try again.'); return; }
     keep(null); showPair('This phone is no longer paired.');
   };
 
@@ -246,17 +538,23 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
   function start(code) {
     // Paired already: the code is kept only until TalkMix has answered. It is used if TalkMix no
     // longer knows this phone (see removed), and dropped as soon as it does (see refresh).
-    if (token()) { linkCode = code; showDeck(); refresh(); }
+    if (token()) { linkCode = code; showDeck(); refresh(true); }
     else if (code) { showPair(''); $('code').value = code; pair(code); }
     else showPair('');
   }
+  place();
+  if (low) { if (low.addEventListener) low.addEventListener('change', place); else if (low.addListener) low.addListener(place); }
+  show(savedTab());
   start(fromLink());
   // The square scanned again while this page is open: the browser then only changes the address, without loading the page anew.
   window.addEventListener('hashchange', function () { var c = fromLink(); if (c) start(c); });
 
+  // TalkMix is asked every 4 seconds, and only while the page can be seen. Between two answers the page counts the
+  // song's time itself, once a second.
   var seen = function () { return document.visibilityState !== 'hidden'; };
   setInterval(function () { if (seen()) refresh(); }, 4000);
-  document.addEventListener('visibilitychange', function () { if (seen()) refresh(); });
+  setInterval(function () { if (seen() && M && M.id && !M.paused) paint(); }, 1000);
+  document.addEventListener('visibilitychange', function () { if (seen()) { paint(); refresh(); } });
 })();
 </script>
 </body>

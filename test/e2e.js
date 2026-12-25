@@ -443,8 +443,8 @@ function findEdge() {
     await ev(`${el('phoneOn')}.click(); 1`);
     await waitFor(async () => (await ph()).live);
     s = await ph(); let st2 = await srv();
-    check('switching it on shows the address and the code', s.on && s.box && s.live && !s.wait && !s.err && s.url === `http://127.0.0.1:${PPORT}/` && /^\d{6}$/.test(s.code) && s.code === st2.rt.phone.code && st2.phone.on === true && (await preq('GET', '/')).status === 200, s.url + ' ' + s.code);
-    check('and says how to use it, with the warning about the home Wi-Fi', /point it at the square, or type the address and the code/.test(s.text) && /same Wi-Fi as this PC/.test(s.text) && /Only use this on your own home Wi-Fi: anyone on the same Wi-Fi could press your pads\./.test(s.text) && s.list.length === 1 && s.list[0][1] === 'No phone is paired yet.', s.text.replace(/\s+/g, ' ').slice(0, 80));
+    check('switching it on shows the address and the code', s.on && s.box && s.live && !s.wait && !s.err && s.url === `http://127.0.0.1:${PPORT}/` && /^\d{6}$/.test(s.code) && s.code === st2.rt.phone.code && st2.phone.on === true && (await preq('GET', '/')).status === 200, s.url + ' and a code of ' + s.code.length + ' digits');
+    check('and says how to use it, with the warning about the home Wi-Fi', /point it at the square, or type the address and the code/.test(s.text) && /same Wi-Fi as this PC/.test(s.text) && /Only use this on your own home Wi-Fi: anyone on the same Wi-Fi could press your pads\./.test(s.text) && s.list.length === 1 && s.list[0][1] === 'No phone is paired yet.', s.text.replace(/\s+/g, ' ').replace(/\d{6}/g, '(a code)').slice(0, 80));
     check('it says what Windows will ask and what to do when the phone cannot open the page', /Windows may ask once about "Node\.js JavaScript Runtime"\. That is TalkMix\. Choose Allow\./.test(s.text) && /Phone cannot open the page\? Check it is on the same Wi-Fi as this PC\./.test(s.text) && /set your Wi-Fi to "Private network"/.test(s.text) && !/Choose Private networks/.test(s.text) && !s.paused);
     // the box is taller than what is left of the dialog: switching on must bring all of it into view (half a square cannot be scanned)
     const inView = await ev(`(() => { const d = ${el('dlgSettings')}, r = d.getBoundingClientRect(), q = ${el('phoneQr')}.getBoundingClientRect(), b = ${el('phoneSec')}.getBoundingClientRect();
@@ -458,7 +458,7 @@ function findEdge() {
     await waitFor(async () => (await ph()).code !== code1);
     s = await ph(); [okQr, qrNote] = await qrRight(s);
     r = await preq('POST', '/pair', { code: code1, name: 'Old code' });
-    check('"New code" shows another code, draws its square, and the old code no longer works', /^\d{6}$/.test(s.code) && s.code !== code1 && okQr && r.status === 403 && s.list[0][1] === 'No phone is paired yet.', code1 + ' -> ' + s.code + ', old code: ' + r.status);
+    check('"New code" shows another code, draws its square, and the old code no longer works', /^\d{6}$/.test(s.code) && s.code !== code1 && okQr && r.status === 403 && s.list[0][1] === 'No phone is paired yet.', (s.code !== code1 ? 'another code' : 'the same code') + ', old code: ' + r.status);
     // a phone pairs with the code on show
     const code2 = s.code;
     r = await preq('POST', '/pair', { code: code2, name: 'Kitchen &amp; tablet' });
@@ -474,6 +474,246 @@ function findEdge() {
     await waitFor(async () => /last used/.test((await ph()).list[0][2]));
     s = await ph();
     check('the list says when each phone was last used', /^paired .*\d{4}, not used yet$/.test(notUsed) && /^paired .*\d{4}, last used today$/.test(s.list[0][2]), notUsed + ' -> ' + s.list[0][2]);
+
+    // The phone's Music tab, with the real window behind it: play a song by its id, what the phone is told is playing,
+    // shuffle, repeat and the two music levels. ("The phone" is still this test's own requests. Nothing is heard:
+    // the hidden browser's sound is muted.)
+    {
+      const deckOf = async () => (await preq('GET', '/deck', null, token)).json || { music: {}, songs: [] };
+      const mus = async () => (await deckOf()).music || {};
+      const win = () => ev(`(() => { const m = __tm.A.musicEl, s = __tm.state().music; return { cur: __tm.A.cur, paused: m.paused, at: m.currentTime, n: __tm.now.n, shuffle: s.shuffle, repeat: s.repeat, send: s.send, mon: s.mon, items: s.items.length }; })()`);
+      const js = x => JSON.stringify(x);
+      await post('/api/patch', { set: { 'music.shuffle': false, 'music.repeat': false, 'music.send': 0.5, 'music.mon': 0.5 } });
+      r = await req('POST', '/api/upload?kind=music&name=Second.wav', wav(3, 0.4, 550), { 'Content-Type': 'application/octet-stream' });
+      const song2 = r.json.id;                              // 3 seconds long, and the last song on the list
+      await ev('__tm.A.musicEl.pause(); 1'); await sleep(800);
+
+      // a whole song, from a tap on the phone to its end, with nobody touching it
+      const w0 = await win();
+      r = await preq('POST', '/cmd', { type: 'music', action: 'play', id: song2 }, token);
+      let t0 = Date.now(), m = {};
+      await waitFor(async () => { m = await mus(); return m.id === song2 && m.paused === false && m.dur > 0; }, 3000);
+      const told = Date.now() - t0;
+      let w = await win();
+      p = await ev('peak(400)');
+      check('a tap on a song on the phone: that song is loaded in the window and plays from its start, and the phone is told so within a second', r.status === 200 && told < 1000 && w.cur === song2 && !w.paused && w.at < 1.2 && Math.abs(m.dur - 3) < 0.1 && p.send > 0.02 && p.mon > 0.02, told + ' ms, ' + js(m) + ', ' + f(p));
+      await sleep(500);
+      m = await mus(); w = await win();
+      const follows = !w.paused && Math.abs(m.pos - w.at) < 0.6;
+      const where = m.pos.toFixed(1) + ' on the phone, ' + w.at.toFixed(1) + ' in the window';
+      await waitFor(async () => (await win()).paused, 5000);      // the last song, and "Repeat" is off: the music stops at its end
+      await sleep(700);
+      m = await mus(); w = await win();
+      check('the place the phone is told follows the song; when the music stops at the end of the list the phone is told so; and the whole song took only a handful of reports', follows && w.paused && w.cur === song2 && m.id === song2 && m.paused === true && m.pos < 0.3 && w.n - w0.n >= 2 && w.n - w0.n <= 5,
+        where + '; at the end ' + js(m) + '; ' + (w.n - w0.n) + ' reports');
+
+      // pause from the phone, and a jump inside the song made at the PC
+      await preq('POST', '/cmd', { type: 'music', action: 'play', id: songId }, token);      // 6 seconds long
+      await waitFor(async () => { m = await mus(); return m.id === songId && m.paused === false; }, 3000);
+      await sleep(500);
+      await preq('POST', '/cmd', { type: 'music', action: 'toggle' }, token);
+      t0 = Date.now();
+      await waitFor(async () => (m = await mus()).paused === true, 3000);
+      const pausedIn = Date.now() - t0, stood = m.pos;
+      await sleep(700);
+      m = await mus(); w = await win();
+      const still = w.paused && m.id === songId && m.pos === stood && Math.abs(m.pos - w.at) < 0.5;
+      await ev('__tm.A.musicEl.currentTime = 4; 1');
+      t0 = Date.now();
+      await waitFor(async () => Math.abs((m = await mus()).pos - 4) < 0.3, 3000);
+      const jumpIn = Date.now() - t0;
+      check('pause from the phone, and a jump inside the song made at the PC: the phone is told within a second each time, and a paused song stands still', pausedIn < 1000 && still && jumpIn < 1000 && m.paused === true && Math.abs(m.pos - 4) < 0.3, 'pause after ' + pausedIn + ' ms at ' + stood + ', jump after ' + jumpIn + ' ms: ' + js(m));
+
+      // what the window does with a music command it does not know: nothing
+      const b4 = await win();
+      await ev(`onCmd({ type: 'music', action: 'seek', id: "${song2}", pos: 1 }); onCmd({ type: 'music', action: 'load', id: "${song2}" }); onCmd({ type: 'music' }); onCmd({ type: 'music', action: 'play' });
+        onCmd({ type: 'music', action: 'play', id: 'gone00000000' }); onCmd({ type: 'music', action: 'play', id: 7 }); onCmd({ type: 'music', action: 'previous' }); 1`);
+      await sleep(400);
+      w = await win();
+      check('a music command the window does not know does nothing (it is not taken for "previous"), and neither does "play" for a song that is not in the deck', w.cur === b4.cur && w.cur === songId && w.paused && Math.abs(w.at - b4.at) < 0.05, js([b4.cur, b4.at]) + ' -> ' + js([w.cur, w.at]));
+
+      // the four settings a phone may change
+      const sets = [];
+      for (const [key, value] of [['music.shuffle', true], ['music.repeat', true], ['music.send', 'down'], ['music.mon', 'up']]) sets.push((await preq('POST', '/set', { key, value }, token)).status);
+      await waitFor(async () => { w = await win(); return w.shuffle && w.repeat && w.send === 0.4 && w.mon === 0.6; }, 3000);
+      const shown = await ev(`[${el('mShuffle')}.getAttribute('aria-pressed'), ${el('mRepeat')}.getAttribute('aria-pressed'), document.querySelector('input[data-path="music.send"]').value, document.querySelector('input[data-path="music.mon"]').value].join()`);
+      m = await mus();
+      check('shuffle, repeat and the two music levels changed on the phone show in the window, and the phone is told the same', sets.every(x => x === 200) && w.shuffle && w.repeat && w.send === 0.4 && w.mon === 0.6 && shown === 'true,true,40,60' && m.shuffle === true && m.repeat === true && m.send === 0.4 && m.mon === 0.6,
+        sets.join(' ') + ', the window shows ' + shown + ', the phone is told ' + js(m));
+      await post('/api/patch', { set: { 'music.shuffle': false, 'music.repeat': false, 'music.send': 0.5, 'music.mon': 0.5 } });
+
+      // the song that is playing is removed in the window
+      await preq('POST', '/cmd', { type: 'music', action: 'play', id: song2 }, token);
+      await waitFor(async () => (await mus()).id === song2, 3000);
+      await ev(`document.querySelector('#trackList li[data-id="${song2}"] button').click(); 1`);
+      await waitFor(async () => (await win()).items === 1 && (await mus()).id === '', 3000);
+      m = await mus();
+      const left = await deckOf();
+      r = await preq('POST', '/cmd', { type: 'music', action: 'play', id: song2 }, token);
+      await ev(`onCmd({ type: 'music', action: 'play', id: "${song2}" }); 1`);      // a tap that was still on its way when the song went
+      await sleep(400);
+      w = await win();
+      check('the song that is playing is removed in the window: the phone is told that nothing is loaded, cannot play it any more, and a tap that was still on its way does nothing', m.id === '' && m.paused === true && m.pos === 0 && left.songs.length === 1 && left.songs[0].id === songId && r.status === 404 && w.cur === null && w.paused,
+        js(m) + ', ' + left.songs.length + ' song left, the late tap: ' + r.status + ', loaded in the window: ' + w.cur);
+
+      // play or pause with no song loaded (what the round button on the phone's page sends): the first song starts,
+      // and the same button then pauses it
+      r = await preq('POST', '/cmd', { type: 'music', action: 'toggle' }, token);
+      await waitFor(async () => { m = await mus(); return m.id === songId && m.paused === false; }, 3000);
+      const started = await win(), toldStart = m;
+      const r2 = await preq('POST', '/cmd', { type: 'music', action: 'toggle' }, token);
+      await waitFor(async () => (m = await mus()).paused === true, 3000);
+      w = await win();
+      check('play or pause from the phone with no song loaded starts the first song, and the phone is told so; pressed again it pauses it', r.status === 200 && r2.status === 200 && toldStart.id === songId && toldStart.paused === false && started.cur === songId && !started.paused && m.id === songId && m.paused === true && w.paused,
+        'started: ' + js(toldStart) + ', then: ' + js(m));
+
+      // The phone's own page, in a second hidden browser of its own (384 x 854, muted), with the real window behind it:
+      // what is tapped on the page happens in the window, and the page shows what the window then reports.
+      try {
+        const pprofile = path.join(tmp, 'phone-profile');
+        spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${pprofile}`, '--window-size=384,854', '--mute-audio', '--no-first-run', '--no-default-browser-check', `http://127.0.0.1:${PPORT}/`], { stdio: 'ignore' });
+        let purl = null;
+        for (let i = 0; i < 80 && !purl; i++) {
+          await sleep(250);
+          try {
+            const list = await new Promise((res, rej) => http.get(`http://127.0.0.1:${util.debugPort(pprofile)}/json`, x => { let b = ''; x.on('data', d => b += d); x.on('end', () => res(JSON.parse(b))); }).on('error', rej));
+            const pg = list.find(x => x.type === 'page' && x.url.startsWith(`http://127.0.0.1:${PPORT}`));
+            if (pg) purl = pg.webSocketDebuggerUrl;
+          } catch { }
+        }
+        if (!purl) throw new Error('the hidden browser for the phone page did not start');
+        const pws = new WebSocket(purl);
+        await new Promise((res, rej) => { pws.onopen = res; pws.onerror = rej; });
+        let pseq = 0; const pwait = new Map(), blocked = [];
+        pws.onmessage = e => { const x = JSON.parse(e.data); if (x.id && pwait.has(x.id)) { pwait.get(x.id)(x); pwait.delete(x.id); } else if (x.method === 'Log.entryAdded' && /Content Security Policy/i.test(x.params.entry.text)) blocked.push(x.params.entry.text); };
+        const pcdp = (method, params) => new Promise((res, rej) => { const id = ++pseq; const timer = setTimeout(() => { pwait.delete(id); rej(new Error('the phone page did not answer: ' + method)); }, 20000); pwait.set(id, x => { clearTimeout(timer); res(x.result || {}); }); pws.send(JSON.stringify({ id, method, params })); });
+        const pev = async expr => { const x = await pcdp('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true }); if (x.exceptionDetails) throw new Error('phone page: ' + JSON.stringify(x.exceptionDetails.exception || x.exceptionDetails.text)); return x.result && x.result.value; };
+        await pcdp('Log.enable'); await pcdp('Runtime.enable');
+        // this browser is given the key of the phone that is already paired, so no second phone gets on the list (the key is never printed)
+        // (first the page itself has to be there: a browser that has only just started still shows an empty page, which has no storage)
+        for (let i = 0; i < 100; i++) { if (await pev(`location.port === '${PPORT}' && document.readyState === 'complete' && !!document.getElementById('pairBtn')`).catch(() => false)) break; await sleep(100); }
+        await pev(`localStorage.setItem('talkmix.phone.token', ${JSON.stringify(token)}); location.reload(); 1`);
+        const see = () => pev(`(() => { const g = id => document.getElementById(id), cur = document.querySelector('#songs .song.cur');
+          return { deck: document.body.classList.contains('on'), tab: g('deck').dataset.tab, pads: g('grid').children.length, songs: [...document.querySelectorAll('#songs .song .nm')].map(x => x.textContent),
+            cur: cur ? cur.querySelector('.nm').textContent + ':' + cur.querySelector('.st').textContent : '', name: g('pName').textContent, time: g('pTime').textContent, line: g('nowName').textContent,
+            sign: g('mToggle').classList.contains('playing') ? 'pause' : 'play', shuffle: g('shuffle').getAttribute('aria-pressed'), send: g('sendNum').textContent, stale: g('deck').classList.contains('stale'),
+            wide: document.documentElement.scrollWidth > innerWidth, toast: g('toast').hidden ? '' : g('toast').textContent }; })()`).catch(() => ({ songs: [] }));
+        const until = async (fn, ms) => { let v; for (let n = 0; n < (ms || 6000); n += 100) { v = await see(); if (fn(v)) return v; await sleep(100); } return v; };
+        const tapOn = sel => pev(`document.querySelector(${JSON.stringify(sel)}).click(); 1`);
+        const secs = x => { const p = /^(\d+):(\d\d)/.exec(x || ''); return p ? +p[1] * 60 + +p[2] : -1; };
+        const want = (await deckOf());
+        let v = await until(x => x.deck && x.songs.length === want.songs.length && x.pads === want.pads.length && !!x.cur);
+        const opened = v;
+        await tapOn('#tab-music'); await tapOn('#mToggle');
+        await waitFor(async () => !(await win()).paused, 4000);
+        v = await until(x => /:playing$/.test(x.cur) && x.sign === 'pause');
+        const playing = v, wPlaying = await win();
+        await sleep(2300);
+        v = await see(); w = await win();
+        const counted = [secs(v.time), w.at];
+        await tapOn('#shuffle');
+        await waitFor(async () => (await win()).shuffle === true, 3000);
+        v = await until(x => x.shuffle === 'true'); const shOn = [v.shuffle, (await win()).shuffle];
+        await tapOn('#shuffle');
+        await waitFor(async () => (await win()).shuffle === false, 3000);
+        v = await until(x => x.shuffle === 'false'); const shOff = [v.shuffle, (await win()).shuffle];
+        const sendWas = (await win()).send;
+        await tapOn('#sendUp');
+        await waitFor(async () => (await win()).send !== sendWas, 3000);
+        v = await until(x => x.send === String(Math.round((sendWas + 0.1) * 100))); const up = [v.send, (await win()).send];
+        await tapOn('#sendDown');
+        await waitFor(async () => Math.abs((await win()).send - sendWas) < 0.001, 3000);
+        v = await until(x => x.send === String(Math.round(sendWas * 100))); const down = [v.send, (await win()).send];
+        await sleep(600);
+        await tapOn('#songs .song');                               // the first song on the list again: from its start
+        await waitFor(async () => { const x = await win(); return !x.paused && x.at < 1; }, 3000);
+        const again = await win();
+        await tapOn('#tab-pads');
+        await pev(`document.getElementById('grid').children[${want.pads.findIndex(x => x.id === padId)}].click(); 1`);
+        const padOn = await waitFor(() => ev(`__tm.A.playing.has("${padId}")`), 3000);
+        await tapOn('#stopAll');
+        const padOff = await waitFor(() => ev('__tm.A.playing.size === 0'), 3000);
+        await tapOn('#mToggle');                                   // the bar is on the Pads tab too: pause
+        await waitFor(async () => (await win()).paused, 3000);
+        v = await until(x => /:paused$/.test(x.cur) && x.sign === 'play');
+        const paused = v;
+        const calm = !v.wide && !v.stale && blocked.length === 0;
+        try { await pcdp('Browser.close'); } catch { }
+        try { pws.close(); } catch { }
+        m = await mus();
+        check('the phone\'s own page with the real window behind it (a second hidden browser, 384 x 854): it shows the pads and songs, and the loaded song as paused; play starts it in the window, the page says "playing" and counts its time; Shuffle, "They hear" up and down, a tap on a song, a tap on a pad, "Stop all" and pause all happen in the window and show on the page; nothing is wider than the screen and the browser blocked nothing',
+          opened.deck && opened.tab === 'pads' && /:paused$/.test(opened.cur) && opened.sign === 'play' && opened.line === opened.songs[0] &&
+          !wPlaying.paused && wPlaying.cur === songId && playing.name === playing.songs[0] && counted[0] >= 1 && Math.abs(counted[0] - counted[1]) <= 1.6 &&
+          shOn.join() === 'true,true' && shOff.join() === 'false,false' && Math.abs(up[1] - (sendWas + 0.1)) < 0.001 && Math.abs(down[1] - sendWas) < 0.001 &&
+          !again.paused && again.at < 1 && again.cur === songId && padOn && padOff && /:paused$/.test(paused.cur) && m.paused === true && calm,
+          js({ opened: [opened.tab, opened.pads, opened.songs.length, opened.cur, opened.sign], playing: [playing.cur, playing.sign], counted, shOn, shOff, up, down, again: [again.paused, again.at], padOn, padOff, paused: [paused.cur, paused.sign], wide: v.wide, stale: v.stale, blocked: blocked.length }));
+      } catch (e) {      // the checks after this one are still made; the hidden browser is stopped with the others at the end
+        check('the phone\'s own page with the real window behind it: the check could not be made', false, String(e && e.message || e).slice(0, 300));
+      }
+
+      // The window's reports of what is playing (POST /api/now), when they go wrong. The page's own way of sending
+      // requests is wrapped here, for these checks only: a report can be made to fail, or to take its time, and it is
+      // counted how many are on their way at once. Nothing else of the page is touched, and it is put back afterwards.
+      try {
+        await ev(`(() => { const f = window.fetch; window.__fetch0 = f; window.__now = { fail: 0, failed: 0, slow: 0, flying: 0, most: 0, sent: 0 };
+          window.fetch = function (u, o) {
+            const n = window.__now;
+            if (String(u).indexOf('/api/now') < 0) return f.call(window, u, o);
+            if (n.fail > 0) { n.fail--; n.failed++; return Promise.reject(new TypeError('test: this report does not arrive')); }
+            n.sent++; n.flying++; n.most = Math.max(n.most, n.flying);
+            const go = () => f.call(window, u, o).finally(() => { n.flying--; });
+            return n.slow ? new Promise(r => setTimeout(r, n.slow)).then(go) : go();
+          }; return 1; })()`);
+        await preq('POST', '/cmd', { type: 'music', action: 'play', id: songId }, token);
+        await waitFor(async () => { const x = await mus(); return x.id === songId && x.paused === false; }, 4000);
+        await ev('__tm.A.musicEl.pause(); 1');
+        await waitFor(async () => (await mus()).paused === true, 4000);
+        await sleep(600);
+        // (1) a report that fails is sent again: the next two do not arrive, the third does
+        let n0 = (await win()).n;
+        await ev('window.__now.fail = 2; 1');
+        await preq('POST', '/cmd', { type: 'music', action: 'toggle' }, token);
+        let t0 = Date.now();
+        let ok = await waitFor(async () => { const x = await mus(); return x.id === songId && x.paused === false; }, 8000);
+        let took = Date.now() - t0;
+        check('a report of what is playing that does not arrive is sent again: two fail one after the other, and the phone is still told that the song plays', ok && took > 1500 && await ev('window.__now.failed') === 2,
+          'told after ' + took + ' ms; ' + await ev('window.__now.failed') + ' reports failed, ' + ((await win()).n - n0) + ' were sent in all');
+        // (2) one report on its way at a time, and the last state is what the server ends up with
+        await ev('__tm.A.musicEl.pause(); 1'); await sleep(900);
+        await ev('window.__now.slow = 700; window.__now.most = 0; window.__now.sent = 0; 1');
+        await ev('__tm.A.musicEl.currentTime = 2; 1'); await sleep(300);
+        await ev('__tm.A.musicEl.play(); 1'); await sleep(300);
+        await ev('__tm.A.musicEl.pause(); 1'); await sleep(300);
+        await ev('__tm.A.musicEl.currentTime = 1; 1');
+        await sleep(4000);
+        let m2 = await mus(), w2 = await win();
+        const most = await ev('window.__now.most'), sentN = await ev('window.__now.sent');
+        check('reports that take their time (0.7 s each) while the song is moved, started, paused and moved again: never more than one is on its way, and what the phone is told in the end is the last of it', most === 1 && sentN >= 2 && m2.id === songId && m2.paused === true && Math.abs(m2.pos - 1) < 0.3 && w2.paused,
+          'most on their way at once: ' + most + ', sent: ' + sentN + ', the phone is told ' + js(m2) + ', the window is at ' + w2.at.toFixed(2));
+        await ev('window.__now.slow = 0; 1');
+        // (3) a new connection of the window to the server: what the old one said is forgotten, and the window says it again
+        n0 = (await win()).n;
+        await ev(`(() => { __tm.A.es.close(); connectEvents(); return 1; })()`);
+        t0 = Date.now();
+        ok = await waitFor(async () => { const x = await mus(), y = await win(); return y.n > n0 && x.id === songId && x.paused === true && Math.abs(x.pos - 1) < 0.3; }, 5000);
+        check('the window connects to the server anew (as after the PC slept): it reports what is playing again by itself, and the phone is told the same as before', ok, 'after ' + (Date.now() - t0) + ' ms, ' + ((await win()).n - n0) + ' report(s), the phone is told ' + js(await mus()));
+        // (4) every 15 seconds while a song is loaded, also while it is paused
+        await sleep(500);
+        n0 = (await win()).n;
+        await sleep(16500);
+        const n1 = (await win()).n;
+        check('while a song is loaded and paused and nothing changes, the window still reports once every 15 seconds, so a report that went wrong is put right', n1 - n0 >= 1 && n1 - n0 <= 2, (n1 - n0) + ' report(s) in 16.5 seconds');
+        // (5) the song ends by itself and Repeat is on: the phone is told what plays next
+        await post('/api/patch', { set: { 'music.repeat': true } });
+        await ev('__tm.A.musicEl.currentTime = 5.2; __tm.A.musicEl.play(); 1');
+        ok = await waitFor(async () => { const x = await mus(), y = await win(); return x.id === y.cur && x.paused === false && x.pos < 2 && y.at < 2 && !y.paused; }, 6000);
+        check('a song ends by itself and Repeat is on: the phone is told what plays next, from its start', ok, 'the phone is told ' + js(await mus()) + ', the window has ' + js(await win()));
+        await ev('__tm.A.musicEl.pause(); 1');
+        await post('/api/patch', { set: { 'music.repeat': false } });
+      } catch (e) { check('the window\'s reports of what is playing, when they go wrong: the checks could not be made', false, String(e && e.stack || e).slice(0, 400)); }
+      await ev('if (window.__fetch0) window.fetch = window.__fetch0; 1').catch(() => { });
+      await sleep(500);
+    }
     await ev(`${el('phoneList')}.querySelector('button').click(); 1`);
     await waitFor(async () => (await ph()).list[0][0] === '');
     s = await ph(); r = await preq('GET', '/pads', null, token);
