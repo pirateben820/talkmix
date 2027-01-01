@@ -424,6 +424,7 @@ function render() {
     el.nextElementSibling.textContent = el.value + '%';
   }
   const mm = $('#micMute'); mm.setAttribute('aria-pressed', S.mic.muted); mm.textContent = S.mic.muted ? 'Muted' : 'Mute';
+  const mb = $('#muteBtn'); mb.hidden = isNone(S.devices.mic); mb.dataset.muted = S.mic.muted; mb.textContent = S.mic.muted ? 'Unmute my mic' : 'Mute my mic';      // the same switch, always in sight
   $('#tapOn').checked = S.tap.on;
   const app = APP_NAMES[S.tap.app] || S.tap.app;
   $('#tapName').textContent = app;
@@ -431,8 +432,37 @@ function render() {
   $('#mShuffle').setAttribute('aria-pressed', S.music.shuffle);
   $('#mRepeat').setAttribute('aria-pressed', S.music.repeat);
   renderPads(); renderFolds(); renderMusic(); renderStatus(); renderPhone();
+  if (asked && !S[asked.kind].items.some(x => x.id === asked.id)) $('#dlgDel').close();      // it went while the question was open
 }
 const isMissing = id => Array.isArray(S.missing) && S.missing.includes(id);
+// Nothing is removed without this question: only a starter sound can be brought back later. "Keep it" has the
+// focus, so Enter and Escape both keep it. The second half of a double click can land on "Remove", which is why a
+// press in the first half second is not counted.
+const DEL_WAIT = 500;
+let asked = null;          // what the open question is about: { kind, id, go, at }
+function askRemove(kind, id, go) {
+  const item = S[kind].items.find(x => x.id === id), dlg = $('#dlgDel');
+  if (!item || dlg.open) return;
+  asked = { kind, id, go, at: performance.now() };
+  $('#delTitle').textContent = kind === 'music' ? 'Remove this song?' : 'Remove this pad?';
+  $('#delText').textContent = '"' + item.name + (item.starter ? '" will be removed, with any changes you made to it.' : '" will be gone for good. This cannot be undone.');
+  $('#delNote').textContent = item.starter ? 'It comes with TalkMix: "Add the starter sounds" under "Devices & setup" brings it back as it was at first.'
+    : 'If TalkMix made its own copy of the sound, that copy is deleted too. A file you have somewhere else is not touched.';
+  dlg.showModal();
+}
+function wireAskRemove() {
+  const dlg = $('#dlgDel');
+  $('#delNo').onclick = () => dlg.close();
+  $('#delYes').onclick = () => {
+    if (!asked || performance.now() - asked.at < DEL_WAIT) return $('#delNo').focus();
+    const { kind, id, go } = asked;
+    dlg.close();
+    go();
+    api('/api/remove', { kind, id }).catch(x => toast(x.message));
+  };
+  dlg.querySelector('form').addEventListener('submit', e => e.preventDefault());
+  dlg.addEventListener('close', () => { if (!dlg.open) asked = null; });
+}
 let padSig = '';
 function renderPads() {
   const sig = JSON.stringify([S.pads.items, S.rt.hotkeyFail, S.missing]);
@@ -957,7 +987,7 @@ function wire() {
   for (const el of $$('input[type=range][data-path]')) {
     el.addEventListener('input', () => { el.nextElementSibling.textContent = el.value + '%'; patch(el.dataset.path, el.value / 100); });
   }
-  $('#micMute').onclick = () => patch('mic.muted', !S.mic.muted);
+  $('#micMute').onclick = $('#muteBtn').onclick = () => patch('mic.muted', !S.mic.muted);
   $('#tapOn').onchange = e => { patch('tap.on', e.target.checked); syncTap(); render(); };
   $('#padStop').onclick = stopAll;
   $('#hearBtn').onclick = hearTest;
@@ -1025,8 +1055,8 @@ function wire() {
   list.addEventListener('dblclick', e => { const li = e.target.closest('li'); if (li && !e.target.closest('button')) playTrack(li.dataset.id); });
   list.addEventListener('click', e => {
     const li = e.target.closest('li'); if (!li || !e.target.closest('button')) return;
-    if (li.dataset.id === A.cur) { A.cur = null; m.pause(); m.removeAttribute('src'); m.load(); }
-    api('/api/remove', { kind: 'music', id: li.dataset.id }).catch(x => toast(x.message));
+    const id = li.dataset.id;
+    askRemove('music', id, () => { if (id === A.cur) { A.cur = null; m.pause(); m.removeAttribute('src'); m.load(); } });
   });
   wireReorder(list, 'music', 'li');
 
@@ -1053,7 +1083,8 @@ function wire() {
   $('#pSave').onclick = savePad;
   $('#pCancel').onclick = () => dlg.close();
   dlg.querySelector('form').addEventListener('submit', e => { e.preventDefault(); savePad(); });      // Enter in the name field saves
-  $('#pDelete').onclick = () => { stopPad(edit.id); api('/api/remove', { kind: 'pads', id: edit.id }).catch(x => toast(x.message)); dlg.close(); };
+  wireAskRemove();
+  $('#pDelete').onclick = () => { cancelCapture(); askRemove('pads', edit.id, () => { stopPad(edit.id); dlg.close(); }); };      // "Keep it" leads back to this window, with what was typed still in it
   dlg.addEventListener('close', cancelCapture);
   // "Copy": what a button tool (Stream Deck, Macro Deck…) on this PC must send to play this pad.
   // The pad goes by the name in the box above, tidied the way the server tidies it on Save. If

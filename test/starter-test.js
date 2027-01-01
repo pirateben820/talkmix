@@ -441,6 +441,16 @@ fs.openSync = function (p, ...rest) {
       v = await look();
       check('"Devices & setup" keeps the button for later: with everything there it says "The starter sounds are all here already.", and after one sound was removed it says "Added 1 sound." and that pad is back',
         inSetup && allHere && v.note === 'Added 1 sound.' && v.pads.length === PADS.length && v.pads[v.pads.length - 1][0] === PADS[4].name && v.songs.length === SONGS.length && v.setup, 'first: ' + (allHere ? 'all here' : 'WRONG') + ' | then: ' + v.note);
+      const ask = () => ev(`['delTitle', 'delText', 'delNote'].map(id => document.getElementById(id).textContent).concat(document.getElementById('dlgDel').open).join(' | ')`);
+      const back = ' | It comes with TalkMix: "Add the starter sounds" under "Devices & setup" brings it back as it was at first. | true';
+      await ev(`document.getElementById('dlgSettings').close(); document.querySelector('#trackList li button').click()`);
+      const askSong = await ask();
+      await ev(`document.getElementById('delNo').click(); openPadDialog(window.__tm.state().pads.items[0].id); document.getElementById('pDelete').click()`);
+      const askPad = await ask();
+      await ev(`document.getElementById('delNo').click(); document.getElementById('dlgPad').close()`);
+      v = await look();
+      check('removing a starter sound asks first and says how it comes back, not that it is gone for good; "Keep it" keeps both',
+        askSong === 'Remove this song? | "' + SONGS[0].name + '" will be removed, with any changes you made to it.' + back && askPad === 'Remove this pad? | "' + PADS[0].name + '" will be removed, with any changes you made to it.' + back && v.pads.length === PADS.length && v.songs.length === SONGS.length, askSong + ' / ' + askPad);
       check('nothing was played in all of this: no pad is sounding and the music player never started', v.quiet === true);
     }
   } catch (e) { check('test run', false, e.stack || e.message); }

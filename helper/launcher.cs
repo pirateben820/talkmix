@@ -64,6 +64,15 @@ static class Launcher
 
     const string Unpack = "Unpack the whole zip first: right-click the zip file and choose \"Extract All\". Then open the new folder and double-click TalkMix.exe there.";
 
+    // Someone who used the setup has no zip to unpack. The setup leaves these files next to TalkMix.exe.
+    static bool Installed(string dir) { return File.Exists(Path.Combine(dir, "installed-files.txt")) || File.Exists(Path.Combine(dir, "uninstall.exe")); }
+
+    // What to do when something of TalkMix is missing or does not start.
+    internal static string Repair(string dir, string withZip)
+    {
+        return Installed(dir) ? "Run the TalkMix setup again. It puts back what is missing. Your sounds and settings stay." : withZip;
+    }
+
     static void Say(string text, MessageBoxIcon icon)
     {
         MessageBox.Show(text, "TalkMix", MessageBoxButtons.OK, icon);
@@ -100,8 +109,7 @@ static class Launcher
         if (!File.Exists(script))
         {
             Say("TalkMix cannot start, because its other files are not next to TalkMix.exe (server.js is missing).\n\n"
-                + "This happens when TalkMix.exe is started from inside the zip file, or when it was moved out of its folder.\n\n"
-                + Unpack, MessageBoxIcon.Error);
+                + Repair(dir, "This happens when TalkMix.exe is started from inside the zip file, or when it was moved out of its folder.\n\n" + Unpack), MessageBoxIcon.Error);
             return;
         }
 
@@ -114,7 +122,7 @@ static class Launcher
             Say((inZip
                     ? "TalkMix was started from inside the zip file. It cannot work from there: the zip program deletes its files again.\n\n"
                     : "This TalkMix folder is not complete. Missing: " + string.Join(", ", missing.ToArray()) + ".\n\n")
-                + Unpack + "\n\nKeep all the files of that folder together.", MessageBoxIcon.Error);
+                + (inZip ? Unpack : Repair(dir, Unpack)) + "\n\nKeep all the files of that folder together.", MessageBoxIcon.Error);
             return;
         }
 
@@ -163,9 +171,9 @@ static class Launcher
         {
             Say("TalkMix could not start, because it could not start Node.js, the program it runs on.\n\n"
                 + (hasOwn
-                    ? "The Node.js in the folder \"node\" next to TalkMix.exe did not start, and no other Node.js was found on this PC. Unpack the whole zip again into a new folder and start TalkMix.exe from there."
-                    : "If you got TalkMix as a ready-made zip: it brings its own Node.js in the folder \"node\", and that folder is missing here. Unpack the whole zip again (right-click the zip file, \"Extract All\") and start TalkMix.exe from the new folder, not from inside the zip.")
-                + "\n\nIf you built TalkMix yourself: install Node.js from nodejs.org, then start TalkMix again."
+                    ? "The Node.js in the folder \"node\" next to TalkMix.exe did not start, and no other Node.js was found on this PC. " + Repair(dir, "Unpack the whole zip again into a new folder and start TalkMix.exe from there.")
+                    : Repair(dir, "If you got TalkMix as a ready-made zip: it brings its own Node.js in the folder \"node\", and that folder is missing here. Unpack the whole zip again (right-click the zip file, \"Extract All\") and start TalkMix.exe from the new folder, not from inside the zip."))
+                + (Installed(dir) ? "" : "\n\nIf you built TalkMix yourself: install Node.js from nodejs.org, then start TalkMix again.")
                 + "\n\nWindows said: " + why, MessageBoxIcon.Error);
             return;
         }
@@ -183,7 +191,7 @@ static class Launcher
                 else if (p.ExitCode != 0)
                     Say("TalkMix stopped as soon as it started (code " + p.ExitCode + ").\n\n"
                         + (ownFailed
-                            ? "The Node.js in the folder \"node\" next to TalkMix.exe could not be started, so the Node.js that is installed on this PC was used. It may be too old. Unpack the whole zip again into a new folder and start TalkMix.exe from there.\n\n"
+                            ? "The Node.js in the folder \"node\" next to TalkMix.exe could not be started, so the Node.js that is installed on this PC was used. It may be too old. " + Repair(dir, "Unpack the whole zip again into a new folder and start TalkMix.exe from there.") + "\n\n"
                             : "")
                         + "Please tell the person who gave you TalkMix, with that number.\n\n"
                         + "If you know your way around a terminal: open one in the TalkMix folder and run  "

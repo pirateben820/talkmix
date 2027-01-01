@@ -1,16 +1,18 @@
 TALKMIX: START HERE
 ===================
 
-This page is for the ready-made download of TalkMix. That is the folder that has
-TalkMix.exe and a folder "node" in it. If your folder has no TalkMix.exe, you have the
-source only. Then read README.md instead, the part "Build and start".
+This page is for the ready-made TalkMix. There are two ways to get it: a setup program
+that installs it, and a zip that you unpack yourself. Both hold the same TalkMix. If your
+folder has no TalkMix.exe, you have the source only. Then read README.md instead, the part
+"Build and start".
 
 TalkMix is a soundboard for Windows. It mixes sound buttons ("pads") and music with your
 voice, so that the people in your call hear them as if they came from your microphone.
 
-This is an early try-out copy. It was built and used on one PC only. On a second PC an
-earlier ready-made folder (version 0.1.1) was unpacked and started once as a check,
-without a call. You are one of the first people to really use it.
+This is an early try-out copy. It was built and used on one PC only. On a second PC the
+ready-made TalkMix was only started as a check, without its window and without a call.
+The setup is new. When this was written, nobody had used its window yet, and nobody had
+clicked its shortcuts. You are one of the first people to really use it.
 Some things may not work. Please tell us what happens. The list near the end of this page
 says what to look at.
 
@@ -23,7 +25,7 @@ rest is there for when you want to know more.
 WHAT YOU NEED
 =============
 
-* Windows 10 or Windows 11, 64-bit. Only Windows 11 was tried so far.
+* Windows 10 or Windows 11, 64-bit. TalkMix was only really used on Windows 11 so far.
 * Microsoft Edge. Windows already has it. The TalkMix window is an Edge window.
 * VB-CABLE, a "virtual audio cable" made by VB-Audio. TalkMix needs it to send sound into
   a call. It is not in this folder. You get it from its maker, at this address:
@@ -35,7 +37,7 @@ WHAT YOU NEED
   friends say and what the pads play. Your friends may then hear themselves.
 
 You do not have to install anything else. TalkMix runs on a program called Node.js, and a
-copy of it comes with this folder, in the folder "node".
+copy of it comes with TalkMix, in the folder "node".
 
 
 THE STEPS
@@ -44,11 +46,18 @@ THE STEPS
 Windows may show file names without their ending: TalkMix instead of TalkMix.exe, and
 VBCABLE_Setup_x64 instead of VBCABLE_Setup_x64.exe. They are the same files.
 
-First, unpack TalkMix:
+First, install TalkMix. If it is installed already, go on with step 3.
 
-1. Right-click the TalkMix zip file and choose "Extract All".
-2. Choose a normal folder for it, for example one in Documents or on the Desktop.
-   Do not put it in "Program Files".
+1. Double-click the setup. Its name is TalkMix, then the version, then "setup". Windows
+   will probably show a blue box that says "Windows protected your PC". This is expected.
+   Click "More info". Then click "Run anyway". The next part of this page says why
+   Windows does this, and how to check the file first.
+2. Click "Install". You do not need administrator rights. On the last page, take away the
+   tick at "Start TalkMix now" if you do not have VB-CABLE yet. Then click "Finish".
+
+If you have the zip instead of the setup: right-click the zip file, choose "Extract All"
+and pick a normal folder, for example one in Documents or on the Desktop. Do not put it in
+"Program Files".
 
 Then install VB-CABLE:
 
@@ -66,13 +75,13 @@ Then install VB-CABLE:
 
 Then start TalkMix:
 
-10. Open the folder that you unpacked in step 1. If it holds just one folder whose name
-    starts with "TalkMix", open that one too. You are in the right place when you see
-    TalkMix.exe.
-11. Double-click TalkMix.exe. Do not do this from inside the zip window.
-12. Windows will probably show a blue box that says "Windows protected your PC". This is
-    expected. Click "More info". Then click "Run anyway". The next part of this page
-    says why Windows does this.
+10. Open TalkMix from the Start menu or with its shortcut on the Desktop.
+    With the zip: open the folder that you unpacked. If it holds just one folder whose
+    name starts with "TalkMix", open that one too. You are in the right place when you
+    see TalkMix.exe.
+11. With the zip: double-click TalkMix.exe. Do not do this from inside the zip window.
+12. If Windows shows the blue box "Windows protected your PC" now, do as in step 1. With
+    the zip it probably does.
 13. Wait. The first start takes a little longer than later ones. Give it ten seconds
     before you try again.
 14. The TalkMix window asks for the microphone. The question may name 127.0.0.1:38917.
@@ -80,9 +89,15 @@ Then start TalkMix:
 
 You only need two things in the TalkMix folder: this page and TalkMix.exe. Leave the
 other files where they are. Keep them together, and do not move TalkMix.exe out of the
-folder.
+folder. The setup puts that folder here, unless you chose another one:
 
-If TalkMix shows a message instead of its window, the message says what to do.
+      %LOCALAPPDATA%\Programs\TalkMix
+
+To see it, press the Windows key and R together, type that line and press Enter.
+
+If TalkMix shows a message instead of its window, the message says what to do. If you used
+the setup and the message talks about a zip, or files are missing, run the setup again.
+Your sounds and settings stay.
 
 You can also start TalkMix before you install VB-CABLE, to have a look. Pads and music
 then play for you only. The line at the top of the window says that VB-CABLE is not
@@ -96,21 +111,36 @@ the person who sent you this.
 WHAT WINDOWS SAYS THE FIRST TIME
 ================================
 
-The blue box in step 12 says "Windows protected your PC". TalkMix is new, and it is not
-signed by a company. Windows shows this box for programs it does not know yet. It does
-not mean that Windows found something bad.
+The blue box says "Windows protected your PC". TalkMix is new, and neither the setup nor
+TalkMix itself is signed by a company. Windows shows this box for programs it does not
+know yet. It does not mean that Windows found something bad.
 
 Only click "Run anyway" for a copy that you got from someone you trust. If you do not
 know where your copy came from, do not run it.
+
+You can check that your file is the one on the page where TalkMix is offered:
+
+1. Press the Windows key, type PowerShell and open "Windows PowerShell".
+2. Type Get-FileHash and a space. Then drag the setup file into that window, so that its
+   name appears there, and press Enter.
+3. Compare the long line under "Hash" with the SHA-256 on the release page. Capital and
+   small letters do not matter. If it is not the same, do not run the file. Download it
+   again.
+
+The same line means that you have the same file. It does not say that the file is safe.
+
+If your Downloads folder is full of other files, move the setup to a new, empty folder
+before you start it. A file from elsewhere next to a program can change what it does.
 
 Other things that may happen instead:
 
 * Windows may ask whether you really want to run the file, and say that the publisher
   could not be verified. Choose "Run".
-* On Windows 11, "Smart App Control" may refuse to start TalkMix, with no "Run anyway" to
-  click. We have not tried this. If it happens, stop there and tell the person who sent
-  you this.
-* An antivirus program may warn about TalkMix.exe or bin\tmhelper.exe, or remove them.
+* On Windows 11, "Smart App Control" may refuse to start the setup or TalkMix, with no
+  "Run anyway" to click. We have not tried this. If it happens, stop there and tell the
+  person who sent you this.
+* An antivirus program may warn about the setup, TalkMix.exe or bin\tmhelper.exe, or
+  remove them.
   We do not know what antivirus programs say about TalkMix. If it happens, stop there
   and tell the person who sent you this.
 
@@ -208,6 +238,10 @@ WHAT TALKMIX CHANGES ON YOUR PC
 * TalkMix installs no driver and no service, and it does not start with Windows.
   VB-CABLE is a driver. You install and remove that yourself.
 
+The setup adds four things: the TalkMix folder, a Start menu entry, a shortcut on the
+Desktop, and TalkMix in the list of installed apps in Windows. You can switch the Start
+menu entry and the shortcut off before you click "Install".
+
 TalkMix does not change Discord. The Discord settings on this page are ones you change
 yourself, and they stay until you change them back.
 
@@ -227,15 +261,33 @@ Do this when you want your calls to be as they were before, for a day or for goo
    microphone. Until you do, nobody in a call hears you while TalkMix is closed.
 
 
+A NEW VERSION
+=============
+
+Close TalkMix, wait ten seconds, and start the setup of the new version. It finds the
+TalkMix that is there and replaces it. Your sounds and settings stay. If the update fails,
+the version you had is still there. If the PC goes off in the middle, start the setup
+again. It puts things right.
+
+If you used the zip before: close that TalkMix first. The installed one uses the same
+sounds and settings. When it works, you can delete the old unpacked folder. If you use the
+phone remote, Windows may ask about "Node.js JavaScript Runtime" once more.
+
+
 HOW TO REMOVE IT
 ================
 
 1. Close TalkMix and wait ten seconds. Your old default microphone comes back.
 2. Put Discord back as it was. The part above says how.
-3. Delete the TalkMix folder that you unpacked. If Windows says that a file is in use,
-   wait a little and try again.
-4. Press the Windows key and R together, type %APPDATA% and press Enter. A folder window
-   opens. Delete the folder "TalkMix" in it. That is the data folder.
+3. If you used the setup: open Windows Settings, then Apps, then Installed apps, and find
+   TalkMix. Click the three dots next to it and choose "Uninstall". Your sounds and
+   settings stay, unless you tick "Also delete my sounds and settings". That cannot be
+   undone. Files in the TalkMix folder that the setup did not put there stay too.
+   If you used the zip: delete the TalkMix folder that you unpacked. If Windows says that
+   a file is in use, wait a little and try again.
+4. If you did not tick the box, or used the zip, and want your sounds and settings gone
+   too: press the Windows key and R together, type %APPDATA% and press Enter. A folder
+   window opens. Delete the folder "TalkMix" in it. That is the data folder.
 5. Uninstall VB-CABLE if you no longer want it. We have not tried this, so this page
    cannot give you the exact steps. Keep the unpacked VB-CABLE folder until then. The
    setup program in it is most likely also the one that removes the driver. Its maker,
@@ -257,9 +309,16 @@ THE PHONE AS A BUTTON PAD (IF YOU LIKE)
 
 When it works, the phone shows your pads as big buttons, and your songs under "Music".
 
+You can put TalkMix on the phone's Home screen. The page on the phone says how. While
+TalkMix is open on the PC, a tap on the icon then opens your pads. The icon will probably
+open the page in your browser, with the address bar. To hide the bar, tap "Full screen"
+next to the title. If the icon stops working, the PC may have a new address. Point the
+camera at the square again, and put the page on the Home screen again.
+
 The camera way worked with one Android phone. That was with the phone page before this
-one. The page with "Music" was not tried on a real phone yet. If the camera way does not
-work with your phone, type the address and the code instead.
+one. The page with "Music", the Home screen icon and "Full screen" were not tried on a
+real phone yet. If the camera way does not work with your phone, type the address and
+the code instead.
 
 When you switch the phone remote on, Windows may ask once whether "Node.js JavaScript
 Runtime" may be reached on your network. That is TalkMix. Choose "Allow". If Windows
@@ -281,8 +340,8 @@ WHAT TO TRY AND TELL THE PERSON WHO SENT YOU THIS
 =================================================
 
 1. Which Windows do you have, 10 or 11, and in which language?
-2. What did Windows show when you started TalkMix.exe? The blue box, another box, or
-   nothing? Did an antivirus program say anything?
+2. What did Windows show when you started the setup, and when you started TalkMix? The
+   blue box, another box, or nothing? Did an antivirus program say anything?
 3. If TalkMix showed a message instead of its window, what were the exact words? A photo
    of the screen is fine.
 4. What did the line at the top of the TalkMix window say? Did the labels get green
@@ -296,7 +355,8 @@ WHAT TO TRY AND TELL THE PERSON WHO SENT YOU THIS
 9. After you closed TalkMix, did your normal microphone work again in Discord and in
    other apps?
 10. If you tried the phone: did the camera read the square? Did Windows ask about
-    Node.js?
+    Node.js? Did you get a TalkMix icon on the Home screen, and what did a tap on it
+    open? Did "Full screen" hide the address bar?
 11. Where did you get stuck on this page? Did the VB-CABLE steps match what you saw?
 12. What would you want next?
 

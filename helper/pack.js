@@ -4,6 +4,7 @@
 //
 //   node helper\pack.js --out <folder> --node-licence <file> [--node <path to node.exe>] [--no-name-check]
 //
+// (helper\make-setup.js then makes the installer from that zip.)
 // Run helper\build.cmd first. What goes into the zip, and nothing else:
 //   - every file of this source folder (the folder is walked; LEAVE_OUT below says what is skipped),
 //   - the two built programs, TalkMix.exe and bin\tmhelper.exe,
@@ -65,7 +66,7 @@ const BUILT = ['TalkMix.exe', 'bin/tmhelper.exe'];
 const START_PAGE = 'START HERE.txt';
 // Without these TalkMix cannot work, so a zip without one of them is never made. (The first four are what
 // TalkMix.exe itself asks for before it starts anything.)
-const MUST_HAVE = ['server.js', 'public/index.html', 'public/app.js', 'public/style.css', 'phone/page.html', 'starter/index.js'];
+const MUST_HAVE = ['server.js', 'public/index.html', 'public/app.js', 'public/style.css', 'phone/page.html', 'phone/home.js', 'phone/addr.js', 'starter/index.js'];
 // What is at the top of the source folder today. Anything else at the top is still packed, but it is pointed
 // out at the end, so that a note or a stray file is not sent along by mistake. Add a new top entry here.
 const USUAL_TOP = ['.gitattributes', '.gitignore', 'changelog.md', 'credits.md', 'license', 'package.json', 'readme.md',
@@ -230,7 +231,8 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version)) refuse('package.json has 
 const NAME = 'TalkMix-' + version;
 
 // --- the built programs: there, and not older than what they are built from ---
-const sources = fs.readdirSync(path.join(SRC, 'helper')).filter(f => /\.cs$/i.test(f) || lower(f) === 'build.cmd').map(f => 'helper/' + f);
+// (setup.cs is not one of them: helper\make-setup.js builds the installer from it.)
+const sources = fs.readdirSync(path.join(SRC, 'helper')).filter(f => (/\.cs$/i.test(f) && lower(f) !== 'setup.cs') || lower(f) === 'build.cmd').map(f => 'helper/' + f);
 for (const b of BUILT) {
   const file = path.join(SRC, b), shown = b.replace(/\//g, '\\');
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -427,6 +429,10 @@ if (unusual.length) {
   say('LOOK AT THIS: ' + unusual.length + ' thing' + (unusual.length > 1 ? 's' : '') + ' at the top of the source folder went into the zip that TalkMix does not usually have there:');
   for (const t of unusual) say('  ' + t + (files.includes(t) ? '' : '\\'));
   say('If one of them does not belong in the download, take it out of the source folder and run this again.');
+}
+if (fs.existsSync(path.join(OUT, NAME + '-setup.exe'))) {
+  say('');
+  say('LOOK AT THIS: ' + path.join(OUT, NAME + '-setup.exe') + ' was made from an earlier zip. Run helper\\make-setup.js again, so that the two belong together.');
 }
 say('');
 say('Not checked by this script: that ' + licenceFile + ' is the licence text of exactly Node.js ' + nodeVersion + '.');

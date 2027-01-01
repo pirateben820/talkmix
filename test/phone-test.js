@@ -4,11 +4,12 @@
 // with a throwaway data folder, the phone server is told to listen on 127.0.0.1 only
 // (TALKMIX_PHONE_HOST), "the TalkMix window" is a plain connection made by this test, and
 // "the phone" is this test's own requests plus one hidden (headless) browser: 320 px wide at first, and
-// later set to four phone sizes for the page's two tabs (section 18c).
+// later set to four phone sizes for the page's two tabs (section 18c). For the page as an app on the Home screen a
+// second hidden browser is started as an app window (no browser bar), with a pretended notch and gesture bar.
 //   node test\phone-test.js
-// TALKMIX_PHONE_SHOT=<file.png> also saves pictures of the phone page (each tab at each size).
+// TALKMIX_PHONE_SHOT=<file.png> also saves pictures of the phone page (each tab at each size) and the icon's pictures.
 const { spawn } = require('child_process');
-const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), net = require('net'), crypto = require('crypto');
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), net = require('net'), crypto = require('crypto'), zlib = require('zlib');
 const util = require('./util');
 const phoneNet = require('../phone/addr');
 
@@ -34,7 +35,7 @@ function request(port, method, p, body, headers) {
   return new Promise(resolve => {
     const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: Object.assign({}, headers), agent: false }, res => {
       const chunks = []; res.on('data', c => chunks.push(c));
-      res.on('end', () => { const text = Buffer.concat(chunks).toString(); let json = null; try { json = JSON.parse(text); } catch { } resolve({ status: res.statusCode, headers: res.headers, text, json }); });
+      res.on('end', () => { const buf = Buffer.concat(chunks), text = buf.toString(); let json = null; try { json = JSON.parse(text); } catch { } resolve({ status: res.statusCode, headers: res.headers, text, json, buf }); });
       res.on('error', e => resolve({ status: 0, headers: {}, text: '', json: null, error: e.code }));
     });
     r.on('error', e => resolve({ status: 0, headers: {}, text: '', json: null, error: e.code }));
@@ -48,7 +49,7 @@ const post = (p, obj, headers) => request(PORT, 'POST', p, J(obj || {}), Object.
 const state = async () => (await get('/api/state')).json;
 const patch = set => post('/api/patch', { set });
 // the phone server. Every reply is looked at: none may carry an Access-Control header, all must say "do not keep" and "do not guess the type".
-const seen = { n: 0, cors: 0, loose: 0 };
+const seen = { n: 0, cors: 0, loose: 0, open: 0 };
 async function ph(method, p, opt) {
   opt = opt || {};
   const headers = Object.assign({}, opt.headers);
@@ -60,8 +61,54 @@ async function ph(method, p, opt) {
     seen.n++;
     if (Object.keys(r.headers).some(h => /^access-control-/i.test(h))) seen.cors++;
     if (r.headers['cache-control'] !== 'no-store' || r.headers['x-content-type-options'] !== 'nosniff') seen.loose++;
+    if (r.headers['cross-origin-resource-policy'] !== 'same-origin') seen.open++;      // "not for another website": on every reply, also a refusal
   }
   return r;
+}
+// What a phone's browser asks for by itself when the page is put on the Home screen: the manifest (the app's name
+// and the list of its icons) and four pictures of the icon. A browser may keep them, so the ones that are given
+// are asked for here and not through ph(), which wants "do not keep" of every reply. (Refusals go through ph().)
+const HOME = ['/app.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
+const homeGet = (p, headers) => request(PPORT, 'GET', p, undefined, headers);
+// "Remove this phone" on the page, both taps. The page does not take a second one within half a second of the first.
+const LEAVE = `(async () => { const b = document.getElementById('forget'); b.click(); await new Promise(r => setTimeout(r, 700)); b.click(); return 1; })()`;
+const sha256hex = b => crypto.createHash('sha256').update(b).digest('hex');
+// Reads a PNG file with nothing but this code: its size and every pixel (red, green, blue, "how solid").
+// ok false: it is not a sound PNG of that kind, and why says what is wrong.
+function crc32(buf) { let c = -1; for (let i = 0; i < buf.length; i++) { c ^= buf[i]; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return (c ^ -1) >>> 0; }
+function readPng(buf) {
+  const out = { ok: false, why: '', w: 0, h: 0, px: null, chunks: [] };
+  if (!Buffer.isBuffer(buf) || buf.length < 57 || buf.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') { out.why = 'no PNG signature'; return out; }
+  const idat = []; let at = 8, depth = 0, type = 0, lace = 0;
+  while (at + 12 <= buf.length) {
+    const len = buf.readUInt32BE(at), name = buf.subarray(at + 4, at + 8).toString('latin1');
+    if (at + 12 + len > buf.length) { out.why = 'the part "' + name + '" runs past the end'; return out; }
+    if (crc32(buf.subarray(at + 4, at + 8 + len)) !== buf.readUInt32BE(at + 8 + len)) { out.why = 'wrong checksum in "' + name + '"'; return out; }
+    const body = buf.subarray(at + 8, at + 8 + len);
+    out.chunks.push(name);
+    if (name === 'IHDR' && len === 13) { out.w = body.readUInt32BE(0); out.h = body.readUInt32BE(4); depth = body[8]; type = body[9]; lace = body[12]; }
+    if (name === 'IDAT') idat.push(body);
+    at += 12 + len;
+  }
+  if (at !== buf.length || out.chunks[0] !== 'IHDR' || out.chunks[out.chunks.length - 1] !== 'IEND') { out.why = 'parts: ' + out.chunks.join(' '); return out; }
+  if (depth !== 8 || type !== 6 || lace !== 0 || !out.w || !out.h) { out.why = 'not 8 bits a colour with "how solid": ' + [depth, type, lace, out.w, out.h].join(); return out; }
+  let raw; try { raw = zlib.inflateSync(Buffer.concat(idat)); } catch { out.why = 'the pixels cannot be unpacked'; return out; }
+  const row = out.w * 4;
+  if (raw.length !== out.h * (row + 1)) { out.why = 'not the stated number of pixels'; return out; }
+  const px = Buffer.alloc(out.h * row);
+  for (let y = 0; y < out.h; y++) {
+    const f = raw[y * (row + 1)], src = y * (row + 1) + 1, dst = y * row;
+    if (f > 4) { out.why = 'an unknown kind of line'; return out; }
+    for (let i = 0; i < row; i++) {
+      const a = i >= 4 ? px[dst + i - 4] : 0, b = y ? px[dst - row + i] : 0, c = i >= 4 && y ? px[dst - row + i - 4] : 0;
+      let add = 0;
+      if (f === 1) add = a; else if (f === 2) add = b; else if (f === 3) add = (a + b) >> 1;
+      else if (f === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); add = pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      px[dst + i] = (raw[src + i] + add) & 255;
+    }
+  }
+  out.ok = true; out.px = px;
+  return out;
 }
 // a request typed out by hand, for what Node's client will not send; gives the status of the reply (0: none)
 const rawStatus = text => new Promise(res => {
@@ -160,8 +207,10 @@ function findEdge() {
 //   violations           what the browser blocked      errors          what the page's own script threw
 //   reqs                 every request the page sent: { method, path, body, at (seconds) }; no header is kept
 //   on(event, fn)        be told of one kind of DevTools event (fn null: no longer)
-async function hiddenPhone(profile, exe) {
-  if (exe) spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--mute-audio', '--no-first-run', '--no-default-browser-check', '--window-size=320,640', 'about:blank'], { stdio: 'ignore' }).on('error', () => { });
+// app = an address: the browser is started as an app window on it (hidden like the other), which is how a page
+// opened from the Home screen as an app of its own looks to itself: no browser bar, "display-mode: standalone".
+async function hiddenPhone(profile, exe, app) {
+  if (exe) spawn(exe, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--mute-audio', '--no-first-run', '--no-default-browser-check', '--window-size=320,640', app ? '--app=' + app : 'about:blank'], { stdio: 'ignore' }).on('error', () => { });
   let wsUrl = null;
   for (let i = 0; i < 80 && !wsUrl; i++) {
     await sleep(250);
@@ -348,9 +397,115 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
     check('the page: the two hashes in that policy are those of its own script and style', csp.includes(sha(inner('script'))) && csp.includes(sha(inner('style'))) && inner('script').length > 500 && !page.text.includes('\r'));
     check('the page: the other security headers', page.headers['cache-control'] === 'no-store' && page.headers['x-content-type-options'] === 'nosniff' && page.headers['referrer-policy'] === 'no-referrer' && page.headers['x-frame-options'] === 'DENY',
       J([page.headers['cache-control'], page.headers['x-content-type-options'], page.headers['referrer-policy'], page.headers['x-frame-options']]));
-    check('the page is one document: no outside file, one script, one style, no innerHTML',
-      !/\bsrc\s*=|\bhref\s*=|url\(|@import|https?:\/\/|\bstyle\s*=/i.test(page.text) && page.text.split('<script').length === 2 && page.text.split('<style').length === 2 && !/innerHTML|insertAdjacentHTML|document\.write|\beval\(/.test(page.text));
+    // The only addresses the page names are the three in its head, for the phone's Home screen: the manifest and two
+    // pictures of the icon. All three are on the server the page came from (they start with one "/").
+    const hrefs = [...page.text.matchAll(/\bhref\s*=\s*"([^"]*)"/gi)].map(m => m[1]), links = [...page.text.matchAll(/<link\b[^>]*>/gi)].map(m => m[0]);
+    check('the page is one document: no outside file, one script, one style, no innerHTML; the only addresses it names are its manifest and two pictures of its icon, on its own server',
+      !/\bsrc\s*=|url\(|@import|https?:\/\/|\bstyle\s*=/i.test(page.text) && page.text.split(/\bhref\s*=/i).length === 4 && J(hrefs) === J(['/app.webmanifest', '/icon-192.png', '/apple-touch-icon.png']) &&
+      J(links) === J(['<link rel="manifest" href="/app.webmanifest">', '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">', '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">']) &&
+      page.text.split('<script').length === 2 && page.text.split('<style').length === 2 && !/innerHTML|insertAdjacentHTML|document\.write|\beval\(/.test(page.text), J(hrefs));
+    // Exactly this policy, directive for directive. Two came with the Home screen: a manifest and pictures may be
+    // fetched, from the page's own address only. Nothing else was loosened.
+    check('the page: its policy is exactly: nothing by default; its own script and style by their hashes; requests, pictures and the manifest from its own address only; no base, no form, no framing',
+      J(csp.replace(/'sha256-[A-Za-z0-9+/=]{44}'/g, 'HASH').split('; ')) === J(["default-src 'none'", 'script-src HASH', 'style-src HASH', "connect-src 'self'", "img-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"]), csp);
     check('the page with something after a "?" is still the page', (await ph('GET', '/?x=1')).status === 200);
+
+    // ---- 3c. what a phone's Home screen asks for: the manifest and the icon, given without a token ----
+    // No phone is paired yet, and none of these requests carries a token: a browser asks for them by itself.
+    const homeGot = {};
+    for (const p of HOME) homeGot[p] = await homeGet(p);
+    const man = homeGot['/app.webmanifest'];
+    let M = null; try { M = JSON.parse(man.text); } catch { }
+    M = M && typeof M === 'object' ? M : {};
+    check('home screen: the manifest is served as a manifest, parses, and has exactly these members: name, short_name, start_url, scope, display, background_color, theme_color, icons',
+      man.status === 200 && man.headers['content-type'] === 'application/manifest+json' && J(Object.keys(M)) === J(['name', 'short_name', 'start_url', 'scope', 'display', 'background_color', 'theme_color', 'icons']), man.status + ' ' + man.headers['content-type'] + ' ' + Object.keys(M));
+    check('home screen: the app is called TalkMix, opens the page itself with no pairing code, stays inside the phone remote, asks to open without a browser bar, and has the page\'s colour',
+      M.name === 'TalkMix' && M.short_name === 'TalkMix' && M.start_url === '/' && M.scope === '/' && M.display === 'standalone' && M.background_color === '#111317' && M.theme_color === '#111317' &&
+      page.text.includes('<meta name="theme-color" content="#111317">') && page.text.includes('--bg: #111317;') && !/[#?]|\d{6}/.test(M.start_url + M.scope), J([M.name, M.short_name, M.start_url, M.scope, M.display, M.background_color, M.theme_color]));
+    const WANT_ICONS = [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }];
+    check('home screen: its icons are three pictures on this same server: 192 and 512 px for any shape, and one of 512 px that a phone may cut to its own shape ("maskable")', J(M.icons) === J(WANT_ICONS), J(M.icons));
+    check('home screen: the page\'s head names the app and the icon for browsers that do not read the manifest',
+      ['<meta name="application-name" content="TalkMix">', '<meta name="mobile-web-app-capable" content="yes">', '<meta name="apple-mobile-web-app-capable" content="yes">', '<meta name="apple-mobile-web-app-title" content="TalkMix">', '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'].every(t => page.text.split(t).length === 2));
+    // The pictures: read here pixel by pixel. size = what the manifest or the page's head says; whole = blue from edge to edge.
+    const BLUE = [79, 140, 255, 255], WHITE = [255, 255, 255, 255];
+    const picBad = [], picSay = [];
+    for (const [p, size, whole] of [['/icon-192.png', 192, false], ['/icon-512.png', 512, false], ['/icon-maskable-512.png', 512, true], ['/apple-touch-icon.png', 180, true]]) {
+      const g = homeGot[p], img = readPng(g.buf);
+      if (process.env.TALKMIX_PHONE_SHOT && g.buf) fs.writeFileSync(process.env.TALKMIX_PHONE_SHOT.replace(/\.png$/i, '') + '-home' + p.replace('/', '-'), g.buf);
+      if (g.status !== 200 || g.headers['content-type'] !== 'image/png') { picBad.push(p + ': ' + g.status + ' ' + g.headers['content-type']); continue; }
+      if (!img.ok) { picBad.push(p + ': ' + img.why); continue; }
+      if (img.w !== size || img.h !== size) picBad.push(p + ': ' + img.w + 'x' + img.h + ', not ' + size);
+      if (J(img.chunks) !== J(['IHDR', 'IDAT', 'IEND'])) picBad.push(p + ': it holds more than a picture (' + img.chunks.join(' ') + ')');      // no text, no date, no program name
+      const at = (fx, fy) => { const i = (Math.floor(fy * size) * size + Math.floor(fx * size)) * 4; return [...img.px.subarray(i, i + 4)]; };
+      const colours = new Set(); let white = 0, clear = 0, solid = 0, far = 0;
+      for (let i = 0; i < img.px.length; i += 4) {
+        const r = img.px[i], gr = img.px[i + 1], b = img.px[i + 2], a = img.px[i + 3];
+        colours.add((r << 24 | gr << 16 | b << 8 | a) >>> 0);
+        if (a === 0) clear++; if (a === 255) solid++;
+        if (a === 255 && r === 255 && gr === 255 && b === 255) white++;
+        // how far from the middle is anything that is not the plain blue? (in parts of the picture's width)
+        if (whole && !(r === 79 && gr === 140 && b === 255)) { const x = (i / 4) % size + 0.5 - size / 2, y = Math.floor(i / 4 / size) + 0.5 - size / 2; far = Math.max(far, Math.sqrt(x * x + y * y) / size); }
+      }
+      const n = size * size;
+      // not one flat colour: the white microphone on TalkMix's blue, with smooth edges between the two
+      if (colours.size < 20 || J(at(0.5, 0.38)) !== J(WHITE) || J(at(0.1, 0.5)) !== J(BLUE) || J(at(0.5, 0.93)) !== J(BLUE) || white < n * 0.08 || white > n * 0.3) picBad.push(p + ': not the white microphone on blue (' + colours.size + ' colours, ' + Math.round(white / n * 100) + '% white, ' + J([at(0.5, 0.38), at(0.1, 0.5)]) + ')');
+      // for any shape: round corners with nothing in them. For a phone to cut: solid all over, and the microphone inside the middle four fifths (a circle of 0.4 of the width).
+      if (whole ? solid !== n || J(at(0, 0)) !== J(BLUE) || far > 0.4 : at(0, 0)[3] !== 0 || at(0.999, 0.999)[3] !== 0 || clear < n * 0.02 || clear > n * 0.06 || solid < n * 0.9) picBad.push(p + ': wrong shape (' + (whole ? 'reaches ' + far.toFixed(3) + ' from the middle, ' + (n - solid) + ' pixels not solid' : clear + ' clear pixels of ' + n) + ')');
+      picSay.push(p.slice(1) + ' ' + img.w + 'x' + img.h + ', ' + g.buf.length + ' bytes, ' + colours.size + ' colours' + (whole ? ', sign within ' + far.toFixed(2) : ''));
+    }
+    check('home screen: the four pictures are sound PNG files of the stated sizes (192, 512, 512, 180) that show the white microphone on TalkMix\'s blue, not one flat colour; two have clear round corners, and the two a phone cuts to its own shape are solid with the sign well inside', picBad.length === 0 && picSay.length === 4, picBad.join(' | ') || picSay.join(' | '));
+    // what they are sent with
+    const headBad = [];
+    for (const p of HOME) {
+      const h = homeGot[p].headers, keep = p === '/app.webmanifest' ? 'no-cache' : 'max-age=86400';
+      if (h['cache-control'] !== keep || h['x-content-type-options'] !== 'nosniff' || h['referrer-policy'] !== 'no-referrer' || h['x-frame-options'] !== 'DENY' || h['content-security-policy'] !== "default-src 'none'; frame-ancestors 'none'" ||
+        h['cross-origin-resource-policy'] !== 'same-origin' || +h['content-length'] !== homeGot[p].buf.length || Object.keys(h).some(k => /^access-control-|^set-cookie$|^etag$|^last-modified$|^server$|^x-powered-by$/i.test(k))) headBad.push(p + ' ' + J(h));
+    }
+    check('home screen: a browser may keep the pictures for a day and asks again for the manifest each time; all five say "do not guess the type", "not inside another page" and "not for another website", and carry no cookie, no Access-Control header and nothing that dates or names the server', headBad.length === 0, headBad.join(' | '));
+    // they say nothing about this PC, this TalkMix or its deck
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+    const tells = [os.hostname(), '127.0.0.1', String(PPORT), String(PORT), pkg.version, await code(), 'Airhorn', 'pair', 'phone', 'Node', 'node'].filter(w => w && man.text.includes(w));
+    check('home screen: the manifest says nothing about this PC or this TalkMix: no name of the PC, no address or port, no version, no code, no pad, nothing about pairing', tells.length === 0 && man.buf.length < 600, tells.join() || man.buf.length + ' bytes');
+    // the gate is the page's own: the exact Host, no other website as the sender, no OPTIONS; and GET only
+    const homeGate = [];
+    const want = (what, got, status) => { if (got.status !== status) homeGate.push(what + ': ' + (got.status || got.error)); };
+    for (const p of HOME) {
+      for (const h of ['evil.example', `evil.example:${PPORT}`, `localhost:${PPORT}`, '127.0.0.1', `127.0.0.1:${PORT}`]) want(p + ' Host ' + h, await ph('GET', p, { headers: { Host: h } }), 403);
+      for (const o of ['https://evil.example', `http://localhost:${PPORT}`, `http://127.0.0.1:${PORT}`, `https://127.0.0.1:${PPORT}`, 'null', 'moz-extension://abc']) want(p + ' Origin ' + o, await ph('GET', p, { headers: { Origin: o } }), 403);
+      for (const f of ['cross-site', 'same-site']) want(p + ' marked ' + f, await ph('GET', p, { headers: { 'Sec-Fetch-Site': f } }), 403);
+      want(p + ' OPTIONS', await ph('OPTIONS', p, { headers: { Origin: pbase, 'Access-Control-Request-Method': 'GET' } }), 403);
+      for (const m of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']) want(m + ' ' + p, await ph(m, p, m === 'HEAD' || m === 'DELETE' ? {} : { body: {} }), 404);
+      want(p + ' with the page\'s own Origin', await homeGet(p, { Origin: pbase }), 200);
+      for (const f of ['same-origin', 'none']) want(p + ' marked ' + f, await homeGet(p, { 'Sec-Fetch-Site': f }), 200);
+      want(p + ' with a wrong token', await homeGet(p, { 'X-TalkMix-Token': hex64() }), 200);
+      want(p + '?v=1', await homeGet(p + '?v=1'), 200);
+    }
+    const homeNoHost = await rawStatus('GET /icon-192.png HTTP/1.1\r\nHost: \r\nConnection: close\r\n\r\n'), homeOldStyle = await rawStatus('GET /app.webmanifest HTTP/1.0\r\n\r\n');
+    check('home screen: the five pass the same gate as the page (a wrong, empty or missing Host, a foreign Origin, a request marked as another website\'s and OPTIONS are refused), answer to GET only, and need no token',
+      homeGate.length === 0 && homeNoHost === 403 && homeOldStyle === 403, homeGate.join(' | ') + ' empty Host ' + homeNoHost + ', no Host ' + homeOldStyle);
+    // and nothing else came with them: no other spelling, no other size, none of the files a browser may try by itself
+    const homeNear = [];
+    for (const p of ['/app.webmanifest/', '/APP.WEBMANIFEST', '/App.webmanifest', '//app.webmanifest', '/x/../app.webmanifest', '/app.webmanifest/..', '/manifest.json', '/manifest.webmanifest', '/site.webmanifest', '/app.json',
+      '/icon-192.PNG', '/icon-192.png/', '//icon-192.png', '/x/../icon-512.png', '/icon-512.png/..', '/icon-256.png', '/icon-1024.png', '/icon-maskable-192.png', '/icon.png', '/icon.svg', '/icon-192.svg', '/icon-192', '/icons/icon-192.png',
+      '/apple-touch-icon', '/apple-touch-icon-precomposed.png', '/apple-touch-icon-180x180.png', '/favicon.ico', '/favicon.png', '/sw.js', '/service-worker.js', '/robots.txt', '/browserconfig.xml', '/.well-known/assetlinks.json', '/home.js', '/phone/home.js', '/addr.js'])
+      homeNear.push([p, (await ph('GET', p)).status]);
+    const homeLeak = homeNear.filter(x => x[1] !== 404);
+    check('home screen: nothing else came with them: other spellings, other sizes and the files a browser may try by itself are not served (' + homeNear.length + ' tries, all 404)', homeLeak.length === 0, J(homeLeak));
+
+    // To another website every reply of the phone remote looks the same: the page, the Home screen's five, an address
+    // that is not there, a refusal. Each tells the browser not to hand it to another site, so such a site cannot tell
+    // an address that exists from one that does not. (To a plain http address on the home network browsers send no
+    // "this comes from another site" mark, so this header is all that stands between such a site and these replies.)
+    const corp = [];
+    for (const [what, method, p, opt, status] of [['the page', 'GET', '/', {}, 200], ['the page, asked for by another site as if it were a picture', 'GET', '/', { headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors', 'Sec-Fetch-Dest': 'image' } }, 200],
+      ['an address that is not there', 'GET', '/nope', {}, 404], ['a picture that is not there', 'GET', '/icon-256.png', {}, 404], ['the deck without a token', 'GET', '/deck', {}, 401], ['the pads with a wrong token', 'GET', '/pads', { token: hex64() }, 401],
+      ['a wrong Host', 'GET', '/', { headers: { Host: 'evil.example' } }, 403], ['a foreign Origin', 'GET', '/icon-192.png', { headers: { Origin: 'https://evil.example' } }, 403],
+      ['OPTIONS', 'OPTIONS', '/deck', { headers: { Origin: pbase, 'Access-Control-Request-Method': 'GET' } }, 403], ['a body that is no JSON', 'POST', '/pair', { raw: 'x', headers: { 'Content-Type': 'text/plain' } }, 403]]) {
+      const g = await ph(method, p, opt);
+      if (g.status !== status || g.headers['cross-origin-resource-policy'] !== 'same-origin') corp.push(what + ': ' + g.status + ' ' + g.headers['cross-origin-resource-policy']);
+    }
+    for (const p of HOME) { const g = await homeGet(p); if (g.headers['cross-origin-resource-policy'] !== 'same-origin') corp.push(p); }
+    check('the gate: every kind of reply (the page, the Home screen\'s five, "not found", "not paired", "forbidden") tells the browser not to hand it to another website, so a website cannot tell an address of the phone remote that exists from one that does not', corp.length === 0, corp.join(' | '));
 
     // ---- 4. the gate ----
     const hosts = [];
@@ -425,6 +580,11 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
     check('/api/state holds no token and no hash', !st.text.includes(tokenA) && !st.text.includes(hashA) && !/"hash"|"token"/.test(st.text));
     const disk = fs.readFileSync(path.join(data, 'state.json'), 'utf8');
     check('the settings file keeps the hash, never the token', disk.includes(hashA) && !disk.includes(tokenA));
+    // What the Home screen asks for is the same for everybody: a paired phone that sends its token gets the very bytes
+    // that were given before any phone was paired. So they cannot tell whether a phone is paired, or which one asks.
+    const homeSame = [];
+    for (const p of HOME) { const g = await homeGet(p, { 'X-TalkMix-Token': tokenA, 'User-Agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile' }); if (g.status !== 200 || sha256hex(g.buf) !== sha256hex(homeGot[p].buf)) homeSame.push(p); }
+    check('home screen: a paired phone gets the same five files, byte for byte, as were given before any phone was paired', homeSame.length === 0, homeSame.join());
 
     // ---- 8. what a paired phone gets, and can do ----
     r = await ph('GET', '/pads', { token: tokenA });
@@ -467,10 +627,13 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
     // "another device" is this PC's second own address, 127.0.0.2: the phone server sees a different sender
     const other = await new Promise(resolve => { const q = http.request({ host: '127.0.0.1', port: PPORT, path: '/', localAddress: '127.0.0.2', agent: false }, res => { res.resume(); res.on('end', () => resolve(res.statusCode)); }); q.on('error', e => resolve(e.code)); q.end(); });
     const same = await ph('GET', '/');
+    const sameIcon = await homeGet('/icon-192.png'), sameMan = await homeGet('/app.webmanifest');
     for (const k of socks) k.destroy();
     await until(() => socks.every(k => k.gone), 2000); await sleep(200);
     const freed = await ph('GET', '/');
     check('one device can hold 8 connections and no more, and another device is still served meanwhile', cut === 4 && other === 200 && same.status === 0 && freed.status === 200, cut + ' of 12 cut, another device ' + other + ', the same device ' + (same.status || same.error) + ', afterwards ' + freed.status);
+    check('home screen: the manifest and the icon count towards that same limit (a device that holds 8 connections gets neither), and are given again afterwards', sameIcon.status === 0 && sameMan.status === 0 && (await homeGet('/icon-192.png')).status === 200 && (await homeGet('/app.webmanifest')).status === 200,
+      'icon ' + (sameIcon.status || sameIcon.error) + ', manifest ' + (sameMan.status || sameMan.error));
 
     // ---- 10. no window ----
     eng.req.destroy();
@@ -744,13 +907,22 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
         srvSrc.split(SET_LIST).length === 2 && srvSrc.split(SET_RULE).length === 2 && !/PHONE_SET\s*\[[^\]]*\]\s*=|PHONE_SET\.\w|Object\.assign\(PHONE_SET|PHONE_SET\s*=[^=]/.test(srvSrc.split(SET_LIST).join('')), srvSrc.split(SET_LIST).length - 1 + ' and ' + (srvSrc.split(SET_RULE).length - 1) + ' times');
 
       // -- the phone remote's whole list of addresses, as it stands in server.js --
-      // It is pinned here word for word, together with the line just before it that answers the page itself ("GET /"):
-      // whoever adds an address must change this, and so looks at what the new address can reach. SECURITY.md and the README go with it.
-      const ROUTE_LINES = `    if (route === 'GET /') return psend(res, 200, PHONE_PAGE);\n    if (!['POST /pair', 'GET /pads', 'GET /deck', 'POST /cmd', 'POST /set', 'POST /unpair'].includes(route)) return no(404, 'not found');\n`;
-      const srvLf = srvSrc.replace(/\r\n/g, '\n');
+      // It is pinned here word for word, all that stands between a request that passed the gate and "not found": the line
+      // that answers the page itself ("GET /"), the five that a phone's Home screen asks for (the app's name and its icon:
+      // fixed bytes, given without a key) with everything that is done for them, and the six that need a key or a code.
+      // Whoever adds an address must change this, and so looks at what the new address can reach. SECURITY.md and the README go with it.
+      const ROUTE_LINES = [`    if (route === 'GET /') return psend(res, 200, PHONE_PAGE);`,
+        `    if (['GET /app.webmanifest', 'GET /icon-192.png', 'GET /icon-512.png', 'GET /icon-maskable-512.png', 'GET /apple-touch-icon.png'].includes(route)) {`,
+        `      const f = phoneOpen()[route], from = req.headers['sec-fetch-site'];`,
+        `      if (!f) return no(404, 'not found');`,
+        `      if (from && from !== 'same-origin' && from !== 'none') return no(403, 'forbidden');`,
+        `      return psend(res, 200, f.body, { 'Content-Type': f.type, 'Cache-Control': f.keep, 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" });`,
+        `    }`,
+        `    if (!['POST /pair', 'GET /pads', 'GET /deck', 'POST /cmd', 'POST /set', 'POST /unpair'].includes(route)) return no(404, 'not found');`, ''].join('\n');
+      const srvLf = srvSrc.replace(/\r\n/g, '\n').replace(/^    \/\/.*\n/gm, '');      // (without the lines that are only a remark)
       const routeNames = [...new Set([...srvLf.matchAll(/\broute\s*[!=]==?\s*(['"`])(.*?)\1/g)].map(m => m[2]))].sort();      // every address server.js compares a phone's request with
-      check('the phone remote answers its page and these six addresses and no more, word for word in server.js, and server.js compares a phone\'s request with no other address',
-        srvLf.split(ROUTE_LINES).length === 2 && srvLf.split('.includes(route)').length === 2 && J(routeNames) === J(['GET /', 'GET /deck', 'GET /pads', 'POST /cmd', 'POST /pair', 'POST /set']),
+      check('the phone remote answers its page, the Home screen\'s five and these six addresses and no more, word for word in server.js, and server.js compares a phone\'s request with no other address',
+        srvLf.split(ROUTE_LINES).length === 2 && srvLf.split('.includes(route)').length === 3 && srvLf.split('phoneOpen()[').length === 2 && J(Object.keys(require('../phone/home').files()).sort()) === J([...HOME].sort()) && J(routeNames) === J(['GET /', 'GET /deck', 'GET /pads', 'POST /cmd', 'POST /pair', 'POST /set']),
         srvLf.split(ROUTE_LINES).length - 1 + ' and ' + (srvLf.split('.includes(route)').length - 1) + ' times; compared with ' + routeNames.join(', '));
 
       // -- POST /set: everything that is not one of the four settings with a value of its kind --
@@ -905,6 +1077,26 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
       check('phone page: a name with HTML in it is shown as plain writing', L[3][0] === PADS[3].name && L[3][3] === 1 && await ev(`document.querySelector('#grid b') === null`), J(L[3]));
       check('phone page, paired: fits 320 px, and the buttons are big enough for a thumb', await ev(narrow) && await ev(`['stopAll', 'mPrev', 'mToggle', 'mNext', 'q'].every(id => { const b = document.getElementById(id).getBoundingClientRect(); return b.height >= 44 && b.width >= 44; })`) && await ev(`getComputedStyle(document.documentElement).touchAction === 'manipulation'`));
       await shot('deck');
+      // The Home screen. Just paired, the page shows its hint above the pads (what it says, and that it goes for good:
+      // section 18c). Here: what the browser itself makes of the manifest and the icon the page names.
+      const hintFirst = await ev(`(() => { const b = id => document.getElementById(id).getBoundingClientRect(), h = document.getElementById('hint'); return JSON.stringify([!h.hidden && b('hint').height > 0, document.getElementById('hintTitle').textContent, b('hintOk').width >= 44 && b('hintOk').height >= 44, b('hint').top >= b('head').bottom - 0.5 && b('q').top >= b('hint').bottom, document.getElementById('pairApp').hidden]); })()`);
+      check('phone page, just paired: a hint above the pads says how to put TalkMix on the Home screen, with a button big enough for a thumb', hintFirst === J([true, 'Put TalkMix on your Home screen', true, true, true]), hintFirst);
+      const seenMan = await cdp('Page.getAppManifest'), instErr = await cdp('Page.getInstallabilityErrors');
+      const sm = seenMan.result || {}, ie = ((instErr.result || {}).installabilityErrors || []).map(x => x.errorId);
+      let smName = ''; try { smName = JSON.parse(sm.data).name; } catch { }
+      check('phone page: the browser finds the manifest through the page, reads it without a complaint, and has nothing to say against the manifest or the icon when asked whether the page could be installed (to this browser 127.0.0.1 counts as a safe address; a phone on the Wi-Fi does not get that far)',
+        sm.url === pbase + '/app.webmanifest' && Array.isArray(sm.errors) && sm.errors.length === 0 && smName === 'TalkMix' && !!instErr.result && !ie.some(id => /manifest|icon|start-url|display|url-not-supported/.test(id)), J([sm.url, sm.errors, ie, seenMan.error || instErr.error]));
+      const KNOWN = ['/', '/pair', '/deck', '/cmd', '/set', '/unpair'].concat(HOME);
+      const strays = phone.reqs.map(q => q.method + ' ' + q.path).filter(q => !KNOWN.includes(q.split(' ')[1]) || (HOME.includes(q.split(' ')[1]) && q.split(' ')[0] !== 'GET'));
+      check('phone page: the browser asked this server for the page, the manifest and the icon and for nothing else by itself (no /favicon.ico)', strays.length === 0 && phone.reqs.some(q => q.path === '/app.webmanifest') && phone.reqs.some(q => q.path === '/icon-192.png'), J([...new Set(strays)]).slice(0, 300));
+      // the page's policy: the icon from its own address may be shown, a picture from anywhere else may not
+      const vWas = violations.length;
+      const pics = await ev(`(async () => { const load = src => new Promise(res => { const i = new Image(); i.onload = () => res(i.naturalWidth); i.onerror = () => res(0); i.src = src; });
+        return JSON.stringify([await load('/icon-192.png'), await load('/apple-touch-icon.png'), await load('data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='), await load('http://127.0.0.1:${PORT}/icon.svg'), await load('http://localhost:${PPORT}/icon-192.png')]); })()`);
+      await sleep(200);
+      const picsBlocked = violations.length - vWas;
+      violations.length = vWas;      // these three were refused on purpose: they are not "something of the page that was blocked"
+      check('phone page: its policy lets it show the icon from its own address, and no picture from anywhere else (one written into the page, one from TalkMix\'s main server, one from this server under another name)', pics === J([192, 180, 0, 0, 0]) && picsBlocked >= 3, pics + ', ' + picsBlocked + ' refused by the policy');
       // the two tabs, with the small deck of this test: 4 pads, and 2 songs that both have no file
       const tabsSmall = await ev(`(() => { const on = id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const out = [[...document.querySelectorAll('#tabs button')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')).join(' '), on('view-pads'), on('view-music')];
@@ -937,6 +1129,7 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
       ms = await evUntil(`!document.getElementById('toast').hidden && !document.getElementById('status').hidden`, 4000);
       check('phone page: with TalkMix\'s window closed it says so, quietly and on a press', ms >= 0 && await ev(`document.getElementById('toast').textContent`) === NO_WINDOW && /window is not open/.test(await ev(`document.getElementById('status').textContent`)), await ev(`document.getElementById('toast').textContent + ' | ' + document.getElementById('status').textContent`));
       await shot('closed');
+      check('phone page: that banner has no "Reload" (loading the page again does not open TalkMix\'s window)', await ev(`(() => { const r = document.getElementById('reload'), w = document.getElementById('warn').getBoundingClientRect(); return r.hidden && r.getBoundingClientRect().height === 0 && w.height > 0 && w.right <= 320.5; })()`));
       eng = engine(); await engines(1);
       ms = await evUntil(`document.getElementById('status').hidden`, 7000);
       check('phone page: and stops saying so when the window is back', ms >= 0, ms + ' ms');
@@ -952,11 +1145,13 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
       const n3 = (await state()).phone.devices.length;
       await ev(`document.getElementById('forget').click(); 1`);
       const asked = await ev(`document.getElementById('forget').textContent`);
-      await sleep(300);
+      await ev(`document.getElementById('forget').click(); 1`);      // a double tap: the second one comes at once, and is not taken
+      await sleep(700);
+      const askedStill = await ev(`document.getElementById('forget').textContent`);
       const still = (await state()).phone.devices.length;
       await ev(`document.getElementById('forget').click(); 1`);
       const ms2 = await evUntil(`!document.getElementById('pair').hidden`, 4000);
-      check('phone page: typing the code pairs; "Remove this phone" asks twice, then unpairs', ms >= 0 && n3 === 3 && asked === 'Tap again to remove this phone' && still === 3 && ms2 >= 0 && (await state()).phone.devices.length === 2 && await ev(`localStorage.getItem('talkmix.phone.token') === null`), J([ms, n3, asked, still, ms2]));
+      check('phone page: typing the code pairs; "Remove this phone" asks twice, then unpairs; a double tap does not unpair', ms >= 0 && n3 === 3 && asked === 'Tap again to remove this phone' && askedStill === asked && still === 3 && ms2 >= 0 && (await state()).phone.devices.length === 2 && await ev(`localStorage.getItem('talkmix.phone.token') === null`), J([ms, n3, asked, still, ms2]));
       // The square is scanned again while the page is still open (on the "type the code" screen): the browser only
       // changes the address, it does not load the page anew.
       await ev(`window.__same = 1`);
@@ -1012,6 +1207,7 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
     const codeBack = await code();
     check('switched on again: a new code, and the old one is refused', /^\d{6}$/.test(codeBack) && codeBack !== codeOn && (await ph('POST', '/pair', { body: { code: codeOn, name: 'x' } })).status === 403, codeOn + ' -> ' + codeBack);
     check('no reply of the phone server ever carried an Access-Control header; all said no-store and nosniff', seen.n > 100 && seen.cors === 0 && seen.loose === 0, seen.n + ' replies, ' + seen.cors + ' with Access-Control, ' + seen.loose + ' without the two headers');
+    check('every reply of the phone server told the browser "not for another website" (Cross-Origin-Resource-Policy: same-origin)', seen.n > 100 && seen.open === 0, seen.n + ' replies, ' + seen.open + ' without it');
 
     // ---- 17. TalkMix closed and started again; a code that runs out ----
     await sleep(600);                                      // let the settings reach the disk
@@ -1188,12 +1384,387 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
         await ev(`localStorage.clear(); sessionStorage.clear(); 1`);
         await cdp('Page.reload');
         ms = await evUntil(`location.origin === '${pbase}' && !!document.getElementById('pair') && !document.getElementById('pair').hidden`, 5000);
-        const bare = ms >= 0 && await ev(`JSON.stringify(['deck', 'stage', 'dock', 'bar', 'tabs', 'now', 'forget', 'stopAll', 'mToggle', 'tab-pads', 'tab-music'].filter(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 || r.height > 0; }))`);
-        check('phone page, not paired: the code screen has no tabs, no bar, no song line and no "Remove this phone"', bare === '[]', String(bare));
+        const bare = ms >= 0 && await ev(`JSON.stringify(['deck', 'stage', 'dock', 'bar', 'tabs', 'now', 'full', 'forget', 'stopAll', 'mToggle', 'tab-pads', 'tab-music'].filter(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 0 || r.height > 0; }))`);
+        check('phone page, not paired: the code screen has no tabs, no bar, no song line, no "Full screen" and no "Remove this phone"', bare === '[]', String(bare));
+        await screen(384, 854);
+        await shot('home-pair-384x854');
+        const pairTab = await ev(`JSON.stringify([document.getElementById('pairApp').hidden, matchMedia('(display-mode: browser)').matches, document.getElementById('hint').getBoundingClientRect().height])`);
+        await screen(320, 568);
+        check('phone page, not paired, in an ordinary browser tab: the code screen says nothing about the Home screen, and shows no hint', pairTab === J([true, true, 0]), pairTab);
         await cdp('Page.navigate', { url: 'about:blank' });
         await cdp('Page.navigate', { url: pbase + '/#' + await code() });
         ms = await evUntil(shown, 8000);
         check('phone page: paired from the address, it shows the 40 pads and the 30 songs of this deck', ms >= 0 && await ev(`location.hash === '' && location.href === '${pbase}/'`), ms + ' ms');
+
+        // -- the page as an app on the phone's Home screen --
+        // TalkMix was closed and started again with another deck since the first look at them (section 3c): the
+        // manifest and the icon are still the same bytes. They do not depend on the deck, on a start, or on who is paired.
+        const homeLater = [];
+        for (const p of HOME) { const g = await homeGet(p); if (g.status !== 200 || sha256hex(g.buf) !== sha256hex(homeGot[p].buf)) homeLater.push(p); }
+        check('home screen: after TalkMix was started again with another deck and other phones, the manifest and the icon are the same bytes as before', homeLater.length === 0, homeLater.join());
+        {
+          // The hint: shown on the paired page until "Got it" was tapped once.
+          const hintOn = `(() => { const h = document.getElementById('hint'), r = h.getBoundingClientRect(); return !h.hidden && r.width > 0 && r.height > 0; })()`;
+          const again = async () => { await ev(`window.__old = 1`); await cdp('Page.reload'); return evUntil(shown, 8000); };
+          await screen(384, 854);
+          const first = await ev(hintOn) && await ev(`localStorage.getItem('talkmix.phone.hint') === null`);
+          await shot('home-hint-384x854');
+          await screen(854, 384); await sleep(120);
+          const sideways = await ev(hintOn);          // held sideways there is no room for it: it waits for the phone to be turned back
+          await screen(320, 568); await sleep(120);
+          const fits = await ev(hintOn) && await ev(`document.documentElement.scrollWidth <= 320 && [...document.querySelectorAll('#hint, #hint *')].every(el => { const r = el.getBoundingClientRect(); return r.left >= 13.5 && r.right <= 306.5; })`);
+          await shot('home-hint-320x568');
+          const reloaded = await again() >= 0 && await ev(hintOn);      // loading the page again does not close it
+          check('phone page: the hint is on the paired page and is still there after the page was loaded again; it fits a screen 320 px wide; on a phone held sideways it is left out', first && !sideways && fits && reloaded, J([first, sideways, fits, reloaded]));
+          // what it says: the way is named for the browser in use
+          const ua0 = await ev(`navigator.userAgent`), said = [];
+          for (const ua of ['Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+            'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0 Mobile Safari/537.36',
+            'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1']) {
+            await cdp('Emulation.setUserAgentOverride', { userAgent: ua });
+            await again();
+            said.push(await ev(`document.getElementById('hintHow').textContent`));
+          }
+          await cdp('Emulation.setUserAgentOverride', { userAgent: ua0 });
+          await again();
+          const whole = await ev(`document.getElementById('hint').textContent.replace(/\\s+/g, ' ').trim()`);
+          check('phone page: the hint names the way for the browser in use (Chrome: the menu, "Add to Home screen"; Samsung Internet: the menu, and "Home screen", which may be under "Add page to", so the line holds for either name of that menu; an iPhone: Share, "Add to Home Screen")',
+            J(said) === J(['Open the browser\'s menu and tap "Add to Home screen".', 'Open the browser\'s menu and look for "Home screen". It may be under "Add page to".', 'Tap Share, then "Add to Home Screen".']) && await ev(`navigator.userAgent`) === ua0, J(said));
+          const hintTall = await ev(`Math.round(document.getElementById('hint').getBoundingClientRect().height)`);
+          check('phone page: the hint is short and promises nothing that is not known: its title, one line that says how, and "Got it" (nothing about an icon, an app or full screen); at 320 px wide it is under 150 px high',
+            whole === 'Put TalkMix on your Home screen Open the browser\'s menu and tap "Add to Home screen". Got it' && !/like an app|always|full screen|icon/i.test(whole) && hintTall > 80 && hintTall < 150, whole + ' (' + hintTall + ' px high)');
+          const closed = await ev(`(() => { document.getElementById('hintOk').click(); return document.getElementById('hint').hidden && localStorage.getItem('talkmix.phone.hint') === '1'; })()`);
+          const t9 = await again();
+          const stays = t9 >= 0 && !(await ev(hintOn)) && await ev(`localStorage.getItem('talkmix.phone.hint') === '1' && /^[0-9a-f]{64}$/.test(localStorage.getItem('talkmix.phone.token') || '') && document.querySelectorAll('#grid button').length === 40`);
+          await screen(384, 854);
+          await shot('home-no-hint-384x854');
+          await screen(320, 568);
+          check('phone page: "Got it" closes the hint for good: it is not shown again after the page was loaded again, and the phone stays paired', closed && stays, J([closed, t9, stays]));
+
+          // A long press, a double tap: nothing of the browser's gets in the way of a pad.
+          const press = await ev(`(() => { const fire = el => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented; }, us = el => getComputedStyle(el).userSelect, pad = document.querySelector('#grid button');
+            return JSON.stringify([fire(pad), fire(pad.firstChild), fire(document.getElementById('tab-music')), fire(document.querySelector('h1')), fire(document.getElementById('now')), fire(document.getElementById('q')), us(document.body), us(pad), us(document.querySelector('h1')), us(document.getElementById('q')), getComputedStyle(pad).touchAction, getComputedStyle(document.getElementById('tab-pads')).touchAction, getComputedStyle(document.documentElement).touchAction]); })()`);
+          check('phone page: a long press on a pad, a tab, the song line or the title opens no browser menu and marks no writing; the search box keeps both (for "Paste"); a double tap on a button does not zoom',
+            press === J([true, true, true, true, true, false, 'none', 'none', 'none', 'text', 'manipulation', 'manipulation', 'manipulation']), press);
+
+          // No browser bar, so no browser button to load the page again: the banner has its own "Reload". It asks
+          // TalkMix first, and loads the page again only if TalkMix answers.
+          await ev(LIB);
+          // what = what the page's questions get: 'fail' no answer at all, 'pass' TalkMix's own answer, a number: an answer with that status and nothing in it
+          let what = 'fail';
+          B.on('Fetch.requestPaused', p => {
+            if (what === 'pass') cdp('Fetch.continueRequest', { requestId: p.requestId });
+            else if (what === 'fail') cdp('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionRefused' });
+            else cdp('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: what, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{}').toString('base64') });
+          });
+          const SHORT = 'Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi\u2011Fi?';
+          const LONG = SHORT + ' If both are fine, the PC may have a new address: point the camera at the square in TalkMix again.';
+          // where things are: nothing of the page may move when the banner comes, grows or goes
+          const where = `JSON.stringify([T.box('head'), T.box('stage'), T.box('q'), T.box(T.pads()[0]), T.box(T.pads()[5]), T.box('now'), T.box('stopAll'), T.box('tab-music')].map(b => [b.l, b.t, b.w, b.h].map(Math.round)))`;
+          const lies = `(() => { const w = T.box('warn'), r = T.box('reload'); return [getComputedStyle(T.$('warn')).position, w.t >= 3.5 && w.t <= 6, w.l >= 13.5 && w.r <= innerWidth - 13.5, r.l >= w.l && r.r <= w.r && r.t >= w.t && r.b <= w.b, r.w >= 44 && r.h >= 44]; })()`;
+          const place0 = await ev(where);
+          await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/deck*' }, { urlPattern: pbase + '/' }] });
+          await poke();
+          const tBan = await evUntil(`T.on('status') && T.on('reload')`, 7000);
+          const ban = await ev(`JSON.stringify([T.$('status').textContent, T.$('reload').textContent, T.wide(320), ${lies}, T.box('warn').h < 110])`);
+          const place1 = await ev(where);
+          await shot('home-cannot-reach-320x568');
+          const k0 = reqs.length;
+          await ev(`window.__same = 9; window.__buzz = []; T.$('reload').click(); 1`);
+          const tNo = await evUntil(`T.on('toast') && !T.$('reload').disabled`, 4000);
+          const stayed = await ev(`JSON.stringify([window.__same, T.on('toast') ? T.$('toast').textContent : '', T.on('status'), T.on('reload'), T.$('reload').classList.contains('no'), window.__buzz, document.querySelectorAll('#grid button').length])`);
+          const grown = await ev(`JSON.stringify([T.$('status').textContent, T.wide(320), ${lies}, T.box('toast').t >= T.box('warn').b && T.box('toast').t <= T.box('warn').b + 8])`);
+          const place2 = await ev(where);
+          await shot('home-cannot-reach-no-answer-320x568');
+          const askedFor = sentSince(k0, 'GET', '/').length;
+          what = 'pass';      // TalkMix can be reached again
+          await ev(`window.__old = 1; T.$('reload').click(); 1`);
+          const tBack = await evUntil(shown, 8000);
+          const fresh = tBack >= 0 && await ev(`window.__same === undefined && document.getElementById('status').hidden && document.getElementById('warn').hidden && document.getElementById('reload').hidden`);
+          await ev(LIB);
+          const place3 = await ev(where);
+          check('phone page: "Cannot reach TalkMix" is short (is TalkMix open, is the phone on the same Wi-Fi), says nothing about the Home screen, and has a "Reload" button big enough for a thumb; it fits 320 px',
+            tBan >= 0 && ban === J([SHORT, 'Reload', [], ['fixed', true, true, true, true], true]), ban);
+          check('phone page: the banner lies over the title line and takes no room of its own: the title, the search box, the pads, the song line, the bar and the tabs are where they were when it comes, when it grows and when it is gone again, to the pixel',
+            place1 === place0 && place2 === place0 && place3 === place0 && JSON.parse(place0).every(b => b[2] > 0 && b[3] > 0), J([place0, place1, place2, place3]));
+          check('phone page: "Reload" asks TalkMix first. With no answer the page stays as it is and says "No answer from TalkMix." (a page that cannot be loaded would leave only the browser\'s error); once TalkMix answers, the page is loaded again and the banner is gone',
+            tNo >= 0 && stayed === J([9, 'No answer from TalkMix.', true, true, true, [[30, 60, 30]], 40]) && askedFor === 1 && fresh, J([tNo, stayed, askedFor, tBack, fresh]));
+          check('phone page: only after "Reload" got no answer does the banner also say that the PC may have a new address (point the camera at the square again); in a browser tab it still says nothing about the Home screen; the line for the refused press then lies just under the banner, not over it',
+            grown === J([LONG, [], ['fixed', true, true, true, true], true]), grown);
+
+          // "Reload" goes by itself when TalkMix answers again. A finger that was on its way to it then lands on what is
+          // under it (here: "Remove this phone"). That tap is not taken. A moment later the same spot works again.
+          what = 'fail';
+          await poke();
+          const tBan2 = await evUntil(`T.on('status') && T.on('reload')`, 7000);
+          const spot = JSON.parse(await ev(`(() => { const r = T.box('reload'), f = T.box('forget'), x = (Math.max(r.l, f.l) + Math.min(r.r, f.r)) / 2, y = (Math.max(r.t, f.t) + Math.min(r.b, f.b)) / 2; return JSON.stringify({ x, y, both: x > r.l && x < r.r && x > f.l && x < f.r && y > r.t && y < r.b && y > f.t && y < f.b, text: T.$('status').textContent }); })()`));
+          const tapSpot = async () => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: spot.x, y: spot.y, button: 'left', clickCount: 1 }); };
+          what = 'pass';
+          await poke();
+          const tGone = await evUntil(`T.$('warn').hidden`, 7000);
+          await tapSpot();
+          const late = await ev(`JSON.stringify([T.$('warn').hidden, T.$('forget').textContent, document.elementFromPoint(${spot.x}, ${spot.y}).id])`);
+          await sleep(900);
+          await tapSpot();
+          const later = await ev(`T.$('forget').textContent`);
+          const calm = await evUntil(`T.$('forget').textContent === 'Remove this phone'`, 6000);      // it asks twice: left alone, it is as before after 4 seconds
+          check('phone page: when "Reload" goes by itself because TalkMix answers again, a tap that lands where it was a moment later is not taken (it would have pressed "Remove this phone", which lies under it); after that moment the same spot takes a tap again; and the banner that came back was the short one',
+            tBan2 >= 0 && spot.both && spot.text === SHORT && tGone >= 0 && late === J([true, 'Remove this phone', 'forget']) && later === 'Tap again to remove this phone' && calm >= 0 && (await state()).phone.devices.length >= 1, J([tBan2, spot, tGone, late, later, calm]));
+
+          // An answer the page cannot read (not "fine", not "not paired"): it says so, and here too "Reload" is offered.
+          what = 500;
+          await poke();
+          const tOdd = await evUntil(`T.on('status') && /does not understand/.test(T.$('status').textContent)`, 7000);
+          const odd = await ev(`JSON.stringify([T.$('status').textContent, T.on('reload'), T.$('reload').textContent, T.$('deck').classList.contains('stale'), T.wide(320), ${lies}])`);
+          what = 'pass';
+          await poke();
+          const tFine = await evUntil(`T.$('warn').hidden && !T.$('deck').classList.contains('stale')`, 7000);
+          B.on('Fetch.requestPaused', null);
+          await cdp('Fetch.disable');
+          check('phone page: an answer it cannot read: the banner says "TalkMix gave an answer this page does not understand. Tap Reload.", and the "Reload" button it names is there; it goes when a good answer comes',
+            tOdd >= 0 && odd === J(['TalkMix gave an answer this page does not understand. Tap Reload.', true, 'Reload', true, [], ['fixed', true, true, true, true]]) && tFine >= 0, J([tOdd, odd, tFine]));
+          await evUntil(`T.$('toast').hidden`, 5000);
+        }
+        {
+          // "Full screen", for a tab that keeps its address bar. This browser goes full screen for real (it stays hidden
+          // all the same), on a real tap; a pretended screen size does not grow by it, so what is seen here is the page.
+          // It is a third hidden browser, started just for this and paired by its own code: the one above, by now some
+          // minutes old, never answers when it is asked for the whole screen.
+          const F = await hiddenPhone(path.join(tmp, 'profile-full'), exe2);
+          const { cdp, ev, tap, evUntil, shot, reqs } = F;
+          const screen = (w, h) => cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+          const load = async () => { await ev(`window.__old = 1`); await cdp('Page.reload'); const t = await evUntil(shown, 8000); await ev(LIB); return t; };
+          const poke = () => ev(`document.dispatchEvent(new Event('visibilitychange')); 1`);
+          const goTab = name => ev(`document.getElementById('tab-${name}').click(); 1`);
+          const sentSince = (n, method, pth) => reqs.slice(n).filter(x => x.method === method && x.path === pth);
+          const devsBefore = (await state()).phone.devices.length;
+          const at = id => ev(`(() => { const b = T.box('${id}'); return JSON.stringify({ x: b.l + b.w / 2, y: b.t + b.h / 2 }); })()`).then(JSON.parse);
+          const tapAt = async p => { for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 }); };
+          const isOn = `document.fullscreenElement === document.documentElement && T.vis('full') === 'hidden'`;
+          const seenBtn = `T.on('full') && T.vis('full') === 'visible'`;
+          const line = `JSON.stringify([T.box('head'), T.box(document.querySelector('h1')), T.box('full'), T.box('forget'), T.box('stopAll')].map(b => [b.l, b.t, b.w, b.h].map(Math.round)))`;
+          const enter = async () => { await tapAt(await at('full')); return evUntil(isOn, 4000); };
+          await screen(320, 568);
+          await cdp('Page.navigate', { url: pbase + '/#' + await code() });
+          const tF = await evUntil(shown, 8000);
+          await cdp('Page.bringToFront');      // a browser gives the whole screen only to the tab in front (it is hidden all the same)
+          await ev(LIB);
+
+          // where it is, at every width, and that it takes nothing from "Remove this phone", also when that asks "Tap again"
+          const fitBad = [];
+          for (const [w, h] of [[320, 568], [360, 640], [384, 854], [412, 915]]) {
+            await screen(w, h); await sleep(120);
+            const look = `(() => { const f = T.box('full'), t = T.box(document.querySelector('h1')), r = T.box('forget'); return JSON.stringify({ size: f.w >= 44 && f.h >= 44 && f.w <= 100, gap: Math.round(r.l - f.r), left: Math.round(f.l - t.r), head: Math.round(T.box('head').h), wide: T.wide(${w}), full: [f.l, f.t, f.w, f.h].map(Math.round), says: T.$('full').textContent, on: ${seenBtn}, under: document.elementFromPoint(f.l + f.w / 2, f.t + f.h / 2).id }); })()`;
+            const calm = JSON.parse(await ev(look));
+            await ev(`T.$('forget').click(); 1`);
+            const armed = JSON.parse(await ev(look));
+            await shot('full-tap-again-' + w + 'x' + h);
+            if (!(calm.on && calm.size && calm.says === 'Full screen' && calm.under === 'full' && calm.gap >= 16 && calm.left >= 8 && calm.left <= 14 && calm.head === 50 && calm.wide.length === 0)) fitBad.push(w + ': ' + J(calm));
+            if (!(armed.gap >= 16 && armed.head === 50 && armed.wide.length === 0 && J(armed.full) === J(calm.full))) fitBad.push(w + ', asking twice: ' + J(armed));
+            await evUntil(`T.$('forget').textContent === 'Remove this phone'`, 6000);
+          }
+          check('phone page, "Full screen": a button of at least 44 px beside the title at 320, 360, 384 and 412 px wide; at least 16 px lie between it and "Remove this phone", also when that asks "Tap again", and the title line stays as high as it was', fitBad.length === 0, fitBad.join(' | '));
+          await shot('full-tab-hint-412x915');
+
+          // a real tap: full screen, asked for without the phone's own bars; the button is gone and nothing in the line has moved
+          await screen(384, 854); await sleep(120);
+          await ev(`window.__asked = []; (() => { const el = document.documentElement, real = Element.prototype.requestFullscreen; el.requestFullscreen = function (o) { window.__asked.push(o === undefined ? 'plain' : JSON.stringify(o)); return real.call(el, o); }; })(); 1`);
+          const lineWas = await ev(line), spotF = await at('full');
+          const tOn = await enter();
+          await sleep(200);
+          const lineOnF = await ev(line);
+          const inFull = await ev(`JSON.stringify([window.__asked, matchMedia('(display-mode: fullscreen)').matches, matchMedia('(display-mode: browser)').matches, T.on('hint'), localStorage.getItem('talkmix.phone.hint'), T.$('pairApp').hidden, T.on('toast')])`);
+          const nF = reqs.length;
+          await tapAt(spotF); await tapAt(spotF); await sleep(150);      // the same spot, twice more
+          const same = await ev(`JSON.stringify([T.$('forget').textContent, document.elementFromPoint(${spotF.x}, ${spotF.y}).id, !!document.fullscreenElement])`);
+          check('phone page, "Full screen": one tap and the page is full screen, asked for without the phone\'s own bars; the button cannot be seen any more, nothing in the title line has moved, and two more taps on the same spot press nothing',
+            tOn >= 0 && lineOnF === lineWas && J(JSON.parse(inFull)[0]) === J(['{"navigationUI":"hide"}']) && JSON.parse(inFull)[6] === false && same === J(['Remove this phone', 'head', true]) && sentSince(nF, 'POST', '/unpair').length === 0, J([tOn, lineWas === lineOnF, inFull, same]));
+          check('phone page, full screen in a tab is not taken for an app, though the browser then says "display-mode: fullscreen": the hint only waits (its browser menu is not on the screen) and is not marked as read', J(JSON.parse(inFull).slice(1, 6)) === J([true, false, false, null, true]), inFull);
+
+          // tabs, a pad, the phone turned on its side and back: all as before, and still full screen
+          const did = [];
+          await goTab('music'); did.push(await ev(`T.on('view-music') && !T.on('view-pads') && ${isOn}`));
+          await goTab('pads');
+          await tap(`T.pads()[1].click(); 1`); did.push(J(await eng.next()) === J({ type: 'play', id: fixPads[1].id }));
+          await screen(854, 384);
+          did.push(await evUntil(`T.$('mPrev').parentNode.id === 'pTrans' && T.$('full').parentNode.id === 'mFoot' && !T.on('head') && ${isOn}`, 3000) >= 0);
+          await screen(384, 854);
+          did.push(await evUntil(`T.$('mPrev').parentNode.id === 'bar' && T.$('full').nextElementSibling === T.$('forget') && T.$('forget').parentNode.id === 'head' && ${isOn}`, 3000) >= 0);
+          did.push(await ev(line) === lineWas);
+
+          // the banner: the words of a tab (nothing about putting it on the Home screen again), and "Reload"
+          let whatF = 'fail';
+          F.on('Fetch.requestPaused', p => { if (whatF === 'pass') cdp('Fetch.continueRequest', { requestId: p.requestId }); else cdp('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionRefused' }); });
+          await cdp('Fetch.enable', { patterns: [{ urlPattern: '*/deck*' }, { urlPattern: pbase + '/' }] });
+          await poke();
+          const tB = await evUntil(`T.on('status') && T.on('reload')`, 7000);
+          await tapAt(await at('reload'));
+          const tL = await evUntil(`/new address/.test(T.$('status').textContent) && !T.$('reload').disabled`, 5000);
+          const banF = await ev(`JSON.stringify([T.$('status').textContent, !!document.fullscreenElement, T.wide(384)])`);
+          whatF = 'pass';
+          await ev(`window.__old = 1; 1`);
+          if (await ev(`T.on('reload')`)) await tapAt(await at('reload'));
+          const tR = await evUntil(shown, 8000);
+          F.on('Fetch.requestPaused', null);
+          await cdp('Fetch.disable');
+          await ev(LIB); await sleep(300);
+          const back = await ev(`JSON.stringify([document.fullscreenElement === null, ${seenBtn}, T.on('hint'), T.on('warn'), localStorage.getItem('talkmix.phone.hint')])`);
+          check('phone page, full screen: the tabs, a pad and turning the phone work as before and it stays full screen; the "Cannot reach TalkMix" banner says what it says in a tab, nothing about the Home screen; "Reload" loads the page again, which ends full screen, and the button and the hint are back',
+            did.length === 5 && did.every(Boolean) && tB >= 0 && tL >= 0 && banF === J(['Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi\u2011Fi? If both are fine, the PC may have a new address: point the camera at the square in TalkMix again.', true, []]) && tR >= 0 && back === J([true, true, true, false, null]), J([did, tB, tL, banF, tR, back]));
+
+          // removed and paired again while full screen: the name in TalkMix's list is that of a tab
+          const devF = (await state()).phone.devices.length;
+          const tOn2 = await enter();
+          await ev(LEAVE);
+          const tCode = await evUntil(`T.on('pair') && localStorage.getItem('talkmix.phone.token') === null`, 5000);
+          const codeF = await ev(`JSON.stringify([!!document.fullscreenElement, T.$('pairApp').hidden, T.on('full'), T.on('hint')])`);
+          await ev(`(() => { const i = T.$('code'); i.value = '${await code()}'; i.oninput(); return 1; })()`);
+          const tPair = await evUntil(`!T.$('deck').hidden && T.pads().length === 40`, 6000);
+          const devsF = (await state()).phone.devices;
+          const stillF = await ev(isOn);
+          // left with the phone's own gesture, which to the page is this: it can come at any moment, so no pad may move for it
+          const padIs = `JSON.stringify([T.box(T.pads()[0]).t, T.box(T.pads()[5]).t].map(Math.round))`;
+          const padsF = await ev(padIs);
+          await ev(`document.exitFullscreen().then(() => 1)`);
+          const tOff = await evUntil(`!document.fullscreenElement && ${seenBtn}`, 4000);
+          await sleep(200);
+          const padsOff = await ev(padIs), hintOff = await ev(`T.on('hint')`), unread = await ev(`localStorage.getItem('talkmix.phone.hint') === null`);
+          check('phone page: when full screen is left no pad moves, though the hint was never closed: it waits until the page is loaded again', tOff >= 0 && padsOff === padsF && hintOff === false && unread === true, J([tOff, padsF, padsOff, hintOff, unread]));
+          await load();
+          const hintBack = await ev(`T.on('hint')`);
+          check('phone page, full screen: pairing works there, says nothing about the Home screen, and the phone is listed without "(Home screen)"; when full screen is left the button is back, and so is the hint once the page is loaded again: it was never marked as read',
+            tOn2 >= 0 && tCode >= 0 && codeF === J([true, true, false, false]) && tPair >= 0 && devsF.length === devF && devsF[devsF.length - 1].name === 'Phone' && stillF && tOff >= 0 && unread === true && hintBack === true, J([tOn2, tCode, codeF, tPair, devsF.map(d => d.name), stillF, tOff, unread, hintBack]));
+
+          // a browser that wants no wish with it, and one that refuses altogether
+          const ask = async plain => {
+            await ev(`window.__asked = []; window.__buzz = []; document.documentElement.requestFullscreen = function (o) { window.__asked.push(o === undefined ? 'plain' : 'wish'); return o === undefined && ${plain} ? Promise.resolve() : Promise.reject(new TypeError('no')); }; 1`);
+            await tapAt(await at('full')); await sleep(200);
+            return ev(`JSON.stringify([window.__asked, T.on('toast') ? T.$('toast').textContent : '', T.$('full').classList.contains('no'), window.__buzz, ${seenBtn}])`);
+          };
+          const quiet = await ask(true), refused = await ask(false);
+          check('phone page, "Full screen": if the first way of asking is refused it asks once more plainly, without a word; if that is refused too it says "This phone did not allow full screen." the way every refused press is said, and the button stays',
+            quiet === J([['wish', 'plain'], '', false, [], true]) && refused === J([['wish', 'plain'], 'This phone did not allow full screen.', true, [[30, 60, 30]], true]), quiet + ' ' + refused);
+
+          // a browser that cannot do it (an iPhone's, for one): no button, and the title line as it was before there was one
+          const without = [];
+          for (const source of [`delete Element.prototype.requestFullscreen;`, `Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false });`]) {
+            const id = ((await cdp('Page.addScriptToEvaluateOnNewDocument', { source })).result || {}).identifier;
+            await load();
+            without.push(JSON.parse(await ev(`JSON.stringify([T.$('full').hidden, T.on('full'), T.on('forget'), Math.round(T.box('forget').r), Math.round(T.box('head').h), T.on('hint')])`)));
+            await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: id });
+          }
+          check('phone page, "Full screen": where the browser has no such thing, or does not allow it, there is no button, and the rest of the page is as before', J(without) === J([[true, false, true, 370, 50, true], [true, false, true, 370, 50, true]]), J(without));
+
+          // held sideways there is no title line: it is at the end of the Music tab, on the other side from "Remove this phone"
+          await screen(854, 384); await load(); await goTab('music');
+          const foot = await ev(`(() => { const v = T.$('view-music'); v.scrollTop = v.scrollHeight; const f = T.box('full'), r = T.box('forget'); return JSON.stringify([T.$('full').parentNode.id, ${seenBtn}, f.h >= 44 && f.w >= 44, r.l - f.r > 100, Math.abs(f.t - r.t) < 1, T.wide(854)]); })()`);
+          await shot('full-foot-854x384');
+          await goTab('pads');
+          check('phone page, "Full screen", on a phone held sideways: it is at the end of the Music tab, far from "Remove this phone"', foot === J(['mFoot', true, true, true, true, []]), foot);
+
+          // pictures: in a tab with the hint, in a tab without it, full screen
+          for (const [w, h] of [[384, 854], [320, 568]]) {
+            await screen(w, h);
+            await ev(`localStorage.removeItem('talkmix.phone.hint'); 1`); await load(); await shot('full-1-tab-hint-' + w + 'x' + h);
+            await ev(`T.$('hintOk').click(); 1`); await sleep(150); await shot('full-2-tab-' + w + 'x' + h);
+            const t = await enter(); await sleep(300); await shot('full-3-on-' + w + 'x' + h);
+            if (t < 0) check('phone page, "Full screen": it can be used again and again', false, w + ' px');
+            await ev(`document.exitFullscreen().then(() => 1)`); await evUntil(seenBtn, 4000);
+          }
+          // this "phone" leaves again, so the list of phones is as the checks further down expect it
+          await ev(LEAVE);
+          await evUntil(`T.on('pair')`, 5000);
+          await cdp('Page.navigate', { url: 'about:blank' });
+          const askedF = [...new Set(reqs.map(q => q.path.split('#')[0]))].filter(q => !['/', '/pair', '/deck', '/cmd', '/unpair', 'about:blank'].concat(HOME).includes(q));
+          check('phone page, "Full screen": the browser blocked nothing of the page there, its script threw no error, and the page asked TalkMix for nothing new',
+            tF >= 0 && (await state()).phone.devices.length === devsBefore && F.violations.length === 0 && F.errors.length === 0 && askedF.length === 0, J([tF, F.violations, F.errors, askedF]));
+          try { F.ws.close(); } catch { }
+        }
+        {
+          // Opened from the Home screen as an app of its own: a second hidden browser, started as an app window on the
+          // phone remote's address. To the page that is "display-mode: standalone", with no browser bar. It has a
+          // profile of its own, as the Home screen has a memory of its own on some phones: nothing is paired in it.
+          const A = await hiddenPhone(path.join(tmp, 'profile-app'), exe2, pbase + '/');
+          const view = (w, h) => A.cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+          const inset = insets => A.cdp('Emulation.setSafeAreaInsetsOverride', { insets });
+          await view(384, 854);
+          const tApp = await A.evUntil(`location.origin === '${pbase}' && !!document.getElementById('pair') && !document.getElementById('pair').hidden`, 8000);
+          const asApp = await A.ev(`JSON.stringify([matchMedia('(display-mode: standalone)').matches, document.getElementById('deck').hidden, !document.getElementById('pairApp').hidden && document.getElementById('pairApp').getBoundingClientRect().height > 0, document.getElementById('pairApp').textContent, localStorage.getItem('talkmix.phone.token'), document.getElementById('code').inputMode])`);
+          await A.shot('home-app-pair-384x854');
+          check('phone page opened as an app with a memory of its own: it simply asks for the code, as in a browser, and says why it may ask again',
+            tApp >= 0 && asApp === J([true, true, true, 'Opened from your Home screen and asked for the code again? Some phones keep the Home screen\'s TalkMix apart from the browser. Pair it here once.', null, 'numeric']), asApp);
+          const devWas = (await state()).phone.devices.length;
+          await A.ev(`(() => { const i = document.getElementById('code'); i.value = '${await code()}'; i.oninput(); return 1; })()`);
+          const tDeck = await A.evUntil(`!document.getElementById('deck').hidden && document.querySelectorAll('#grid button').length === 40`, 6000);
+          const appDeck = await A.ev(`JSON.stringify([document.getElementById('hint').hidden, document.getElementById('hint').getBoundingClientRect().height, localStorage.getItem('talkmix.phone.hint'), document.getElementById('tab-pads').classList.contains('on'), Math.round(document.getElementById('q').getBoundingClientRect().top - document.getElementById('head').getBoundingClientRect().bottom)])`);
+          await A.shot('home-app-deck-384x854');
+          const appFull = await A.ev(`JSON.stringify([document.fullscreenEnabled, typeof document.documentElement.requestFullscreen, document.getElementById('full').hidden, document.getElementById('full').getBoundingClientRect().height])`);
+          check('phone page as an app: there is no "Full screen" button (it has no browser bar to hide), though this browser could do it', appFull === J([true, 'function', true, 0]), appFull);
+          check('phone page as an app: typing the code pairs it and it opens on the pads; the hint is not shown (it is on the Home screen already), though "Got it" was never tapped there',
+            tDeck >= 0 && (await state()).phone.devices.length === devWas + 1 && appDeck === J([true, 0, null, true, 8]), J([tDeck, appDeck]));
+          // One phone can be in TalkMix's list twice: once from its browser, once from the Home screen. The second says so in its name.
+          const names = (await state()).phone.devices.map(d => d.name);
+          check('phone page as an app: in TalkMix\'s list it is called "... (Home screen)", so it can be told from the same phone paired in its browser (which has the name without that)',
+            names.length === devWas + 1 && names[names.length - 1] === 'Phone (Home screen)' && names.slice(0, -1).every(n => !/Home screen/.test(n)) && names.slice(0, -1).includes('Phone'), J(names));
+          // A notch at the top and a gesture bar at the bottom, pretended by the browser (safe-area-inset-*).
+          const none = await A.ev(`JSON.stringify([getComputedStyle(document.getElementById('tabs')).paddingBottom, document.getElementById('tab-pads').getBoundingClientRect().bottom, innerHeight])`);
+          const can = await inset({ top: 44, bottom: 34, left: 0, right: 0 });
+          if (can.error) console.log('SKIP phone page as an app: this browser cannot pretend a notch and a gesture bar (' + String(can.error.message).slice(0, 80) + '), so the page was not tried with them');
+          else {
+            await sleep(250);
+            const box = `const b = x => { const r = (typeof x === 'string' ? document.getElementById(x) : x).getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, vis = [...document.querySelectorAll('button, input')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }), edge = vis.filter(el => !el.closest('.view'));`;      // edge = what does not scroll: the title line, the song line, the bar, the tabs
+            const tall = JSON.parse(await A.ev(`(() => { ${box} return JSON.stringify({ H: innerHeight, tabs: b('tabs').b, tabBtn: Math.max(b('tab-pads').b, b('tab-music').b), bar: b('stopAll').b, title: b(document.querySelector('h1')).t, forget: b('forget').t, toast: getComputedStyle(document.getElementById('toast')).top, lowest: Math.max(...edge.map(el => b(el).b)), highest: Math.min(...edge.map(el => b(el).t)), n: edge.length }); })()`));
+            await A.shot('home-app-notch-384x854');
+            // sideways the notch is at one side, and the gesture bar still at the bottom
+            await view(854, 384); await inset({ top: 0, bottom: 21, left: 44, right: 44 }); await sleep(250);
+            const wide = JSON.parse(await A.ev(`(() => { ${box} return JSON.stringify({ H: innerHeight, W: innerWidth, left: Math.min(...vis.map(el => b(el).l)), right: Math.max(...vis.map(el => b(el).r)), lowest: Math.max(...edge.map(el => b(el).b)), dock: b('dock').b, dockL: b('dock').l, dockR: b('dock').r, dockBg: getComputedStyle(document.getElementById('dock')).backgroundColor, n: vis.length, fixed: edge.length }); })()`));
+            // The banner with them: sideways it keeps clear of the notch at either side, upright it lies under the notch.
+            // (The page's questions get no answer here, as when TalkMix cannot be reached.)
+            let cut = true;
+            A.on('Fetch.requestPaused', p => { A.cdp(cut ? 'Fetch.failRequest' : 'Fetch.continueRequest', cut ? { requestId: p.requestId, errorReason: 'ConnectionRefused' } : { requestId: p.requestId }); });
+            await A.cdp('Fetch.enable', { patterns: [{ urlPattern: '*/deck*' }, { urlPattern: pbase + '/' }] });
+            const wake = () => A.ev(`document.dispatchEvent(new Event('visibilitychange')); 1`);
+            const banBox = `(() => { ${box} const w = b('warn'), r = b('reload'), on = el => { const q = el.getBoundingClientRect(); return q.width > 0 && q.height > 0; }; return JSON.stringify({ on: on(document.getElementById('warn')) && on(document.getElementById('reload')), w, r, W: innerWidth, H: innerHeight, text: document.getElementById('status').textContent, pad: b(document.querySelector('#grid button')).t }); })()`;
+            const padWas = JSON.parse(await A.ev(banBox)).pad;
+            await wake();
+            const tCut = await A.evUntil(`!document.getElementById('warn').hidden && !document.getElementById('reload').hidden`, 7000);
+            const banWide = JSON.parse(await A.ev(banBox));
+            await A.shot('home-app-cannot-reach-854x384');
+            await view(384, 854); await inset({ top: 44, bottom: 34, left: 0, right: 0 }); await sleep(250);
+            const padTall = JSON.parse(await A.ev(banBox)).pad;      // (where the first pad is, upright, with the banner on show)
+            await A.ev(`document.getElementById('reload').click(); 1`);
+            const tSaid = await A.evUntil(`/new address/.test(document.getElementById('status').textContent) && !document.getElementById('reload').disabled`, 5000);
+            const banTall = JSON.parse(await A.ev(banBox));
+            await A.shot('home-app-cannot-reach-384x854');
+            cut = false;
+            await wake();
+            const tBackApp = await A.evUntil(`document.getElementById('warn').hidden`, 7000);
+            const padAfter = JSON.parse(await A.ev(banBox)).pad;
+            A.on('Fetch.requestPaused', null);
+            await A.cdp('Fetch.disable');
+            check('phone page as an app, with a pretended notch: the "Cannot reach TalkMix" banner and its "Reload" keep clear of the notch at either side when held sideways, and lie under the notch when upright; the pads do not move for it; after "Reload" got no answer it also says to put TalkMix on the Home screen again (an app is on the Home screen)',
+              tCut >= 0 && banWide.on && banWide.w.l >= 57.5 && banWide.w.r <= banWide.W - 57.5 && banWide.r.l >= 57.5 && banWide.r.r <= banWide.W - 57.5 && banWide.w.t >= 3.5 && banWide.pad === padWas &&
+              tSaid >= 0 && banTall.on && banTall.w.t >= 47.5 && banTall.r.t >= 47.5 && banTall.w.l >= 13.5 && banTall.w.r <= banTall.W - 13.5 && banTall.pad === padTall && tBackApp >= 0 && padAfter === padTall &&
+              banTall.text === 'Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi\u2011Fi? If both are fine, the PC may have a new address: point the camera at the square in TalkMix again. Then put TalkMix on your Home screen again.',
+              J([tCut, banWide, tSaid, banTall, tBackApp, padWas, padTall, padAfter]));
+            // and the code screen keeps clear of them as well
+            await view(384, 854); await inset({ top: 44, bottom: 34, left: 20, right: 20 }); await sleep(150);
+            await A.ev(LEAVE);
+            const tOut = await A.evUntil(`!document.getElementById('pair').hidden && localStorage.getItem('talkmix.phone.token') === null`, 5000);
+            const codeScreen = JSON.parse(await A.ev(`(() => { ${box} const p = getComputedStyle(document.getElementById('pair')); return JSON.stringify({ pad: [p.paddingLeft, p.paddingRight, p.paddingBottom], title: b(document.querySelector('h1')).t, left: b('code').l, right: b('code').r, W: innerWidth }); })()`));
+            check('phone page as an app, held sideways with a notch at either side: the background of the row with the tabs and the bar runs from one edge of the screen to the other (the buttons in it keep clear of the notch)',
+              wide.dockL === 0 && wide.dockR === wide.W && wide.dockBg === 'rgb(26, 29, 35)' && wide.left >= 43.5 && wide.right <= wide.W - 43.5, J([wide.dockL, wide.dockR, wide.W, wide.dockBg, wide.left, wide.right]));
+            check('phone page as an app, with a pretended notch (44 px) and gesture bar (34 px): the title and "Remove this phone" are under the notch, the tabs and the bar are above the gesture bar while the bar\'s background still reaches the edge; held sideways every button keeps clear of the notch at either side; the code screen keeps clear too',
+              none === J(['0px', 854, 854]) && tall.H === 854 && tall.tabs === 854 && tall.tabBtn <= 820.5 && tall.bar < tall.tabBtn && tall.title >= 44 && tall.forget >= 44 && tall.toast === '48px' && tall.n >= 7 && tall.lowest <= 820.5 && tall.highest >= 44 &&
+              wide.n >= 10 && wide.fixed >= 4 && wide.left >= 43.5 && wide.right <= wide.W - 43.5 && wide.lowest <= wide.H - 20.5 && wide.dock === wide.H &&
+              tOut >= 0 && J(codeScreen.pad) === J(['34px', '34px', '52px']) && codeScreen.title >= 44 && codeScreen.left >= 33.5 && codeScreen.right <= codeScreen.W - 33.5, J([none, tall, wide, tOut, codeScreen]));
+          }
+          // this "phone" leaves again, so the list of phones is as the checks further down expect it
+          if (!(await A.ev(`document.getElementById('deck').hidden`).catch(() => true))) { await A.ev(LEAVE); await A.evUntil(`!document.getElementById('pair').hidden`, 5000); }
+          await A.cdp('Page.navigate', { url: 'about:blank' });
+          check('phone page as an app: "Remove this phone" works there as well; the browser blocked nothing of the page in that window, and its script threw no error', (await state()).phone.devices.length === devWas && A.violations.length === 0 && A.errors.length === 0, (await state()).phone.devices.length + ' phones, was ' + devWas + '; ' + A.violations.concat(A.errors).join(' | ').slice(0, 300));
+          try { A.ws.close(); } catch { }
+        }
 
         // -- the same walk at every size; what goes wrong is kept per subject, with the size --
         const SIZES = [[320, 568], [384, 854], [412, 915], [854, 384]];
@@ -1509,7 +2080,7 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
         await cdp('Fetch.disable');
         await poke();
         t = await evUntil(`T.$('status').hidden && !T.$('deck').classList.contains('stale')`, 7000);
-        check('phone page: a press that gets no answer shakes and buzzes twice; the banner says that TalkMix cannot be reached, and the line over the title says only "No answer from TalkMix." (not the same long sentence a second time); the banner goes when TalkMix answers again',
+        check('phone page: a press that gets no answer shakes and buzzes twice; the banner says that TalkMix cannot be reached, and the line for the refused press says only "No answer from TalkMix." (not the same sentence a second time); the banner goes when TalkMix answers again',
           x === J([true, 'No answer from TalkMix.', 'Cannot reach TalkMix.', true, [15, [30, 60, 30]]]) && eng.cmds.length === sent && t >= 0, x + ', back after ' + t + ' ms');
         await evUntil(`T.$('toast').hidden`, 5000);
 
@@ -1569,6 +2140,29 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
         await poke();
         t = await evUntil(`T.$('status').hidden && !T.$('deck').classList.contains('stale')`, 7000);
         check('phone page with its tabs: it comes back when the window does; the browser blocked nothing of it, and its script threw no error', t >= 0 && B.violations.length === 0 && B.errors.length === 0, t + ' ms; ' + B.violations.concat(B.errors).join(' | ').slice(0, 300));
+
+        // -- another website, open in the same browser --
+        // A page from somewhere else (here: a blank page this test serves on 127.0.0.1, opened under the name
+        // "localhost", which to a browser is another site) asks the phone remote blind: the way any page can ask any
+        // address without being allowed to read the answer, and as a picture. The browser gives it nothing, for an
+        // address that exists as for one that does not: every reply says "not for another website". So such a page
+        // cannot tell that this is TalkMix. (The page's own asking, on the phone remote's address, worked all along:
+        // every check above went through it.)
+        const site = http.createServer((q, a) => { a.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); a.end('<!doctype html><title>another site</title>'); });
+        await new Promise(res => site.listen(0, '127.0.0.1', res));
+        try {
+          await cdp('Page.navigate', { url: 'http://localhost:' + site.address().port + '/' });
+          const there = await evUntil(`location.hostname === 'localhost' && document.title === 'another site'`, 6000);
+          const blind = there < 0 ? '' : await ev(`(async () => {
+            const ask = async p => { try { return (await fetch('${pbase}' + p, { mode: 'no-cors', cache: 'no-store' })).type; } catch (e) { return 'nothing'; } };
+            const pic = p => new Promise(res => { const i = new Image(); i.onload = () => res('shown'); i.onerror = () => res('nothing'); i.src = '${pbase}' + p; });
+            const out = [];
+            for (const p of ['/', '/nope', '/deck', '/pads', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png', '/app.webmanifest', '/icon-256.png']) out.push(await ask(p));
+            for (const p of ['/icon-192.png', '/apple-touch-icon.png', '/']) out.push(await pic(p));
+            return JSON.stringify(out); })()`);
+          check('another website open in the same browser gets nothing from the phone remote when it asks blind or for a picture, and gets the same nothing for the page, the Home screen\'s five, the deck and addresses that do not exist: it cannot tell them apart',
+            there >= 0 && blind === J(new Array(13).fill('nothing')), there < 0 ? 'the other site\'s page did not open' : blind);
+        } finally { site.close(); if (site.closeAllConnections) site.closeAllConnections(); }
         try { ws.close(); } catch { }
         ws = null;
       }
@@ -1588,6 +2182,16 @@ const NO_WINDOW_SET = "TalkMix's window is not open, so nothing was changed.";
     await sleep(400);
     s = up >= 0 ? await state() : null;
     check('without the "phone" folder TalkMix still starts; only the phone remote says a file is missing', up >= 0 && r.status === 200 && /file is missing/.test(s.rt.phone.err) && s.rt.phone.url === '' && s.pads.items.length === 4 && !(await portOpen(PPORT)) && !server.gone, up >= 0 ? J(s.rt.phone) : 'it did not start');
+    // the same when only the part for the Home screen is gone (phone\home.js): the phone remote does not start half-made
+    await stopServer(server);
+    fs.mkdirSync(path.join(bare, 'phone'));
+    for (const f of ['page.html', 'addr.js']) fs.copyFileSync(path.join(__dirname, '..', 'phone', f), path.join(bare, 'phone', f));
+    server = startServer({}, path.join(bare, 'server.js'));
+    const up2 = (await started) ? await until(async () => (await get('/api/state')).status === 200, 8000) : -1;
+    if (up2 >= 0) await patch({ 'phone.on': true });
+    await sleep(500);
+    s = up2 >= 0 ? await state() : null;
+    check('with the "phone" folder there but its file for the Home screen gone, TalkMix starts and the phone remote says a file is missing, instead of running without an icon', up2 >= 0 && s.phone.on === true && /file is missing/.test(s.rt.phone.err) && s.rt.phone.url === '' && !(await portOpen(PPORT)) && !server.gone, up2 >= 0 ? J(s.rt.phone) : 'it did not start');
   } catch (e) { check('test run', false, e.stack || e.message); }
   if (ws) try { ws.close(); } catch { }
   if (eng) try { eng.req.destroy(); } catch { }

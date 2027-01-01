@@ -18,6 +18,7 @@
 </header>
 
 <div class="statusbar">
+  <button id="muteBtn" title="Switches your own voice off and on for the people who hear you. Pads and music still go out.">Mute my mic</button>
   <span id="statusLine" role="status" data-state="bad">Starting…</span>
   <button id="statusFix" hidden>Fix it</button>
   <span class="spacer"></span>
@@ -138,6 +139,19 @@
       <span class="spacer"></span>
       <button type="button" id="pCancel" class="ghost">Cancel</button>
       <button type="button" id="pSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgDel" aria-labelledby="delTitle" aria-describedby="delText delNote">
+  <form method="dialog">
+    <h3 id="delTitle">Remove this pad?</h3>
+    <p id="delText" class="deltext"></p>
+    <small id="delNote"></small>
+    <div class="dlgbtns">
+      <button type="button" id="delYes" class="danger">Remove</button>
+      <span class="spacer"></span>
+      <button type="button" id="delNo" autofocus>Keep it</button>
     </div>
   </form>
 </dialog>

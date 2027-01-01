@@ -1,6 +1,6 @@
 {
   "name": "talkmix",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "A soundboard for Windows: pads, music and one program's sound, mixed with your voice and sent out as your microphone.",
   "license": "GPL-3.0-only",
@@ -14,6 +14,7 @@
     "test:defmic-guard": "node test/defmic-guard-test.js",
     "test:gate": "node test/gate-test.js",
     "test:phone": "node test/phone-test.js",
-    "test:starter": "node test/starter-test.js"
+    "test:starter": "node test/starter-test.js",
+    "test:setup": "node test/setup-test.js"
   }
 }

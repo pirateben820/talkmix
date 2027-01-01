@@ -7,8 +7,9 @@ A soundboard for Windows. It mixes sound pads, a music player and the sound of o
 Early preview. Please read this before you try it.
 
 - Built and tried on one PC only: Windows 11, in English, with Microsoft Edge and Node.js 24.
-- There is no installer. There are two ways to get TalkMix. One is a ready-made download: a zip that you unpack and start (see "Ready-made download"). The other is this source: you build two small helper programs yourself (one command, see "Build and start") and start TalkMix from its folder.
+- There are three ways to get TalkMix. The easy one is the installer (see "Install"). The same TalkMix also comes as a zip that you unpack and start (see "Ready-made download"). The third is this source: you build two small helper programs yourself (one command, see "Build and start") and start TalkMix from its folder.
 - The programs are not signed, so Windows may warn when you start them. If "Smart App Control" is switched on in Windows 11, Windows may refuse to start programs that were built on your own PC. This was not tried.
+- The installer is new. So far it was tried without its window only: on one PC in throwaway folders, and on a second PC (Windows 10) in the usual folder, with the Start menu entry, the Desktop shortcut and the entry in the list of installed apps. There it installed, updated from 0.1.1 to 0.1.2 and uninstalled, and the installed TalkMix was started without its window. The pages of the setup window were drawn to pictures and looked at. Not tried when this was written: a person using the window, "Start TalkMix now", clicking the shortcuts, and what Windows says about a downloaded setup.
 - Not proven yet: the ready-made download in real use on a second PC (an earlier one, version 0.1.1, was unpacked and started there once, without the window, the virtual cable or a call), building from a downloaded zip on a second PC, hotkeys inside a full-screen game, Windows 10, Windows in other languages, and the Windows Firewall question on a second PC.
 - None of the button tools named below has been tried with TalkMix yet.
 - The starter sounds and songs were checked by numbers only (length, level, pitch). Nobody had listened to them when this was written.
@@ -17,14 +18,67 @@ Early preview. Please read this before you try it.
 ## What you need
 
 - Windows 10 or 11, 64-bit. (Only Windows 11 was tried.) Sending the sound of one program needs Windows 10 version 2004 or newer.
-- Node.js 22 or newer, but only when you build TalkMix yourself. The ready-made download brings its own copy of Node.js. To build it yourself, get the Windows Installer (the version marked LTS) from nodejs.org and install it with the choices it suggests. TalkMix needs no extra packages.
+- Node.js 22 or newer, but only when you build TalkMix yourself. The installer and the ready-made download bring their own copy of Node.js. To build it yourself, get the Windows Installer (the version marked LTS) from nodejs.org and install it with the choices it suggests. TalkMix needs no extra packages.
 - Microsoft Edge, which comes with Windows. TalkMix's window is an Edge window. If Edge is missing, TalkMix looks for Chrome and then Brave. If it finds none of them, the page opens in your default browser, where sending into the cable may not work.
 - VB-CABLE, a virtual audio cable. It is donationware by VB-Audio, from https://vb-audio.com/Cable/, and a separate program that is not part of TalkMix. Installing it needs administrator rights and a restart. "First sound in Discord" below says how.
 - Optional: Firefox 115 or newer for the add-on, and a phone on the same Wi-Fi for the phone remote.
 
+## Install
+
+The easy way. It is one file, `TalkMix-<version>-setup.exe`, on the project's page on GitHub, under **Releases**.
+
+1. Double-click it. Windows will probably show a blue box that says "Windows protected your PC", because the setup is not signed. Click **More info** and then **Run anyway**, but only for a file you got from someone you trust. "Smart App Control" in Windows 11 may block it, with nothing to click. Neither was tried with a downloaded setup. If your Downloads folder is full of other files, move the setup to a new, empty folder first: a program that starts in a folder with files from elsewhere can be made to load one of them.
+2. Choose the folder, or leave it as it is, and click **Install**. TalkMix is installed for you only. No administrator rights are needed, and there is no need to choose "Run as administrator".
+3. The last page can start TalkMix. It also has a button that opens the page of VB-CABLE. The setup does not contain VB-CABLE and does not download or install it, see "First sound in Discord".
+
+**Is it the right file?** The release page gives the SHA-256 of the setup, a long number that changes when a single byte of the file changes. To see the one of your file, open Windows PowerShell, type `Get-FileHash` and a space, drag the file into that window and press Enter. Capital and small letters do not matter. If the two are not the same, do not run the file. If they are the same, you have the file that the page describes. That does not say that the file is safe.
+
+What it puts on your PC:
+
+- **TalkMix and its own copy of Node.js**, the same files as in the zip, in `%LOCALAPPDATA%\Programs\TalkMix`, or in the folder you chose. `uninstall.exe` and `installed-files.txt` are there too.
+- **A Start menu entry and a Desktop shortcut.** You can switch both off.
+- **TalkMix in the list of installed apps** in Windows Settings, for you only.
+- Your sounds and settings are kept apart from all this, in `%APPDATA%\TalkMix`. The setup does not touch them.
+
+**A new version.** Close TalkMix, wait ten seconds and run the new setup. The new files are first unpacked next to the old folder and take its place only when they are complete, so if the update fails you still have the version you had. Files of your own in the TalkMix folder are kept. If the new version needs the name of one of them, yours gets ".kept" after its name. Changes you made to TalkMix's own files are lost. While TalkMix is open the setup asks you to close it. It never ends TalkMix by force, because that can leave the Windows default microphone changed.
+
+**If something is missing or broken**, for example because an antivirus program removed a file, run the setup again for the same folder. It puts TalkMix's files back and makes its list of installed files again if that was lost. Your sounds and settings stay.
+
+**From the zip to the installer.** Close the TalkMix from the zip first. The installed one finds the same sounds and settings. Then you can delete the unpacked folder.
+
+**Without a window.** `TalkMix-<version>-setup.exe --quiet` installs or updates, and `uninstall.exe --quiet` in the TalkMix folder removes. It never asks anything and never deletes your sounds and settings.
+
+| Option | What it does |
+| --- | --- |
+| `--quiet` | no window; the exit code says how it went |
+| `--folder <folder>` | another folder than the usual one, as a full path |
+| `--no-shortcuts` | leaves the Start menu and the Desktop alone |
+| `--no-registry` | leaves the list of installed apps alone |
+| `--uninstall` | removes TalkMix instead of installing it |
+| `--log <file>` | adds what was done to a text file |
+
+Exit codes: 0 done; 1 failed, and an earlier version is unchanged (only if the log says that it could not be put back, run the setup again: it then puts it back); 2 the command was not understood, or the log file cannot be written; 3 TalkMix is open, or something else is using its folder; 4 the folder cannot be used, or, when removing, holds no TalkMix that the setup installed; 5 not enough free space; 6 the setup file is damaged; 7 closed without doing anything; 8 done, except for something that the log names. A Command Prompt does not wait for the setup by itself: use `start /wait`.
+
+**Making the setup yourself.** Do it in this order, in a terminal in the TalkMix folder:
+
+1. Raise the version in `package.json`, and write it in `CHANGELOG.md`. The setup shows people the `START HERE.txt` that is in the zip, so an old zip gives them an old guide.
+2. If `TalkMix.exe` or `bin\tmhelper.exe` is older than its source, run `helper\build.cmd`.
+3. Make the zip: `node helper\pack.js --out dist --node-licence <Node's licence file>` (see "Ready-made download").
+4. Make the setup from it: `node helper\make-setup.js --zip dist\TalkMix-<version>-windows.zip --out dist`. After every new zip, do this again.
+
+Step 4 builds `helper\setup.cs` with the C# compiler that comes with Windows, puts the zip inside as it is, and prints the size and the SHA-256 of the setup. It refuses a zip whose version is not the one in `package.json`, and says so when the guide in the zip is not the one in the source folder. The SHA-256 is another one after every build, also from the same zip, so publish the one of the very file you upload.
+
+People meet the Windows warning before they can read any file of TalkMix. So put a text like this next to the download:
+
+> **Before you start the setup.** The setup is not signed, so Windows will probably show a blue box: "Windows protected your PC". It does not mean that Windows found something bad. Click **More info** and then **Run anyway**, but only if you trust the place you got this file from. If Windows or an antivirus program blocks the file, stop there and tell us.
+>
+> SHA-256 of `TalkMix-<version>-setup.exe`: `<the number>`. To compare it, open Windows PowerShell, type `Get-FileHash` and a space, drag the file into the window and press Enter. If it is not the same, do not run the file.
+>
+> To be heard in calls you also need VB-CABLE, a separate program from https://vb-audio.com/Cable/. It is not in the setup.
+
 ## Ready-made download
 
-The ready-made download is for trying TalkMix without building anything and without installing Node.js. It is one zip file, `TalkMix-<version>-windows.zip`.
+If you do not want an installer: the ready-made download is for trying TalkMix without building anything and without installing Node.js. It is one zip file, `TalkMix-<version>-windows.zip`.
 
 - **What is in it.** The whole source (every file of this folder), the two built programs `TalkMix.exe` and `bin\tmhelper.exe`, and a folder `node` with a copy of Node.js.
 - **Node.js comes with it.** `TalkMix.exe` uses the Node.js in the folder `node` next to it. When there is no such folder, or the Node.js in it cannot be started, it looks for a Node.js that is installed on the PC. `node\node.exe` is the unchanged program from nodejs.org. `node\VERSION.txt` says which version it is, and `node\LICENSE` is its licence. Node.js is a separate program and not part of TalkMix.
@@ -61,7 +115,7 @@ Closing the window quits TalkMix a few seconds later.
 
 If `TalkMix.exe` shows a message instead of the window:
 
-- "TalkMix could not start, because it could not start Node.js": in the ready-made download, the folder `node` is missing or damaged. Unpack the whole zip again. In a copy you built yourself, Node.js is not installed or `node` is not found. Install it from nodejs.org (see "What you need") and try again.
+- "TalkMix could not start, because it could not start Node.js": in the ready-made download, the folder `node` is missing or damaged. Unpack the whole zip again. If you used the installer, run it again. (That is the answer to the messages below too, wherever they talk about the zip.) In a copy you built yourself, Node.js is not installed or `node` is not found. Install it from nodejs.org (see "What you need") and try again.
 - "Another program on this PC is already using port 38917": close that program and try again. If you do not know which program it is, restart the PC.
 - "TalkMix cannot start, because its other files are not next to TalkMix.exe (server.js is missing)": TalkMix.exe was started from inside the zip, or the files were separated. Unpack the whole zip first. Keep `TalkMix.exe`, `server.js`, `public`, `phone`, `starter` and `bin` in one folder (and `node`, in the ready-made download).
 - "TalkMix was started from inside the zip file" or "This TalkMix folder is not complete": the same answer. Unpack the whole zip into a normal folder and start `TalkMix.exe` there.
@@ -73,7 +127,7 @@ The first time TalkMix starts, it adds a small starter set, so that the pads and
 
 - **Made by code.** No sound file comes with TalkMix for them. The code in the `starter` folder works them out on your PC, so the first start takes a moment longer (about a second on the PC TalkMix was built on). Nothing is downloaded. After that they are ordinary sound files in `%APPDATA%\TalkMix\library`, about 21 MB together.
 - **The first time only.** "The first time" means that TalkMix finds no settings file in `%APPDATA%\TalkMix`. A deck that already exists is never changed when TalkMix starts.
-- **Removing one.** Remove a starter sound like any other: the pencil on the pad and then **Remove pad**, or the cross next to a song. Its file is deleted too.
+- **Removing one.** Remove a starter sound like any other: the pencil on the pad and then **Remove pad**, or the cross next to a song. TalkMix asks first. Its file is deleted too.
 - **Getting them back.** Open **Devices & setup** and press **Add the starter sounds**. The ones that are missing come back, at the end of the list. One that is still there is not added a second time, also when you gave it another name or colour. If a starter sound is still in the list but its file was lost, the button gives it its sound back. The same button is offered wherever the pads or the music list are empty.
 - **Where they come from.** The TalkMix authors wrote them as code. There are no samples and no recordings in them, and the songs are not based on existing tunes. More in [CREDITS.md](CREDITS.md).
 - **Not listened to yet.** They were checked by numbers only (length, level, pitch). When this was written, nobody had heard them.
@@ -114,6 +168,7 @@ TalkMix looks for the cable and for your microphone by their English names ("CAB
 
 ## The window
 
+- **Mute my mic** (top left, always in sight): switches your own voice off for the people who hear you, and on again. It is red while you are muted. Pads and music still go out.
 - **Who hears what**: one row per source. "They hear" is the level in your outgoing microphone, "You hear" is the level in your own headphones.
 - **Sound pads**: click to play, right-click to stop, pencil to edit (name, colour, volume, hotkey). Drag a pad onto another to move it. The search box finds a pad by part of its name.
 - **Hotkeys**: letters, digits and other typing keys need Ctrl, Alt or Win beside them. F keys (F1 to F24) and the numpad can be used alone.
@@ -173,7 +228,7 @@ The other way is a web request. The button tool must be able to send a POST requ
 
 Your phone can be a button pad for TalkMix. Nothing is installed on the phone: it opens a page that TalkMix itself serves. It is off until you switch it on.
 
-1. In TalkMix open **Devices & setup** and switch on **Use my phone as a button pad**. Windows may ask once about "Node.js JavaScript Runtime". That is TalkMix. Choose **Allow**. If Windows shows boxes for kinds of network, tick private networks only. When Node.js is installed on the PC, this lets every Node.js program on this PC accept connections on private networks, not only TalkMix. In the ready-made download, the question is about the copy of Node.js in TalkMix's own folder.
+1. In TalkMix open **Devices & setup** and switch on **Use my phone as a button pad**. Windows may ask once about "Node.js JavaScript Runtime". That is TalkMix. Choose **Allow**. If Windows shows boxes for kinds of network, tick private networks only. When Node.js is installed on the PC, this lets every Node.js program on this PC accept connections on private networks, not only TalkMix. With the installer or the ready-made download, the question is about the copy of Node.js in TalkMix's own folder.
 2. On your phone, open the camera and point it at the square, or type the address and then the 6-digit code. Your phone must be on the same Wi-Fi as this PC.
 3. The phone shows two tabs at the bottom: **Pads** and **Music**. Pads shows your pads as big buttons: tap one to play it. Music shows your songs: tap one to play it from its start. **Stop all** and the music buttons (previous, play or pause, next) are on both tabs, just above the tabs. **Stop all** stops every pad. It does not stop the music: use play or pause for that.
 
@@ -183,22 +238,37 @@ Your phone can be a button pad for TalkMix. Nothing is installed on the phone: i
 - Play or pause shows what a tap will do. With no song loaded it starts the first song.
 - The phone asks TalkMix what to show every 4 seconds while the page is on screen, and right after every tap. In between it counts the song's time itself. So a change made at the PC can take up to 4 seconds to show on the phone. If an answer does not come, or TalkMix's window is closed, the time and the progress line are hidden until the next answer, and the play or pause sign and the mark on the song go pale.
 - Every tap flashes at once and, where the phone allows it, buzzes for a moment. That is before TalkMix has answered. If TalkMix refuses the tap, or no answer comes, the button then shakes and a line at the top of the page says why.
-- On a phone held sideways (any screen under 480 px high) there is less room. The tabs, play or pause and **Stop all** then share one row, previous and next are in the Music tab, the line with the song is left out, and "Remove this phone" is at the end of the Music tab.
+- On a phone held sideways (any screen under 480 px high) there is less room. The tabs, play or pause and **Stop all** then share one row, previous and next are in the Music tab, the line with the song is left out, and "Full screen" and "Remove this phone" are at the end of the Music tab.
 - The phone's screen switches off after a while, as with any web page. If that gets in the way, set a longer screen timeout in the phone's settings. The page comes back on the tab you had open, also after it was loaded again. A new browser tab opens on Pads.
-- "Remove this phone" is at the top right of the page. It asks twice.
+- "Remove this phone" is at the top right of the page. It asks twice. A second tap within half a second of the first is not counted, so a double tap does not remove the phone.
+- **Full screen**, beside the title, hides the browser's address bar (see "Put it on your Home screen" below).
 
 - The link between phone and PC is not encrypted. Anyone who can listen on that Wi-Fi can read what your phone is shown (the names of your pads and songs, which song is playing, the two music levels). They can also copy your phone's key, and then do everything your phone can until you remove that phone in TalkMix: press your pads, start songs, switch Shuffle and Repeat, and turn the music up to 100 or down to 0. Use it only on a home Wi-Fi you trust, never on a work, school, hotel or cafe network.
 - Switch it off when you do not need it, and before you take the PC anywhere else. Once on, it starts by itself every time TalkMix starts on a network that looks like that one (see below).
 - Phone cannot open the page? Check that it is on the same Wi-Fi as the PC (not on mobile data, and not on a "guest" Wi-Fi). Switch mobile data off on the phone, and switch off a VPN on the phone: with either of them the phone can say that the site cannot be reached. If all that is right, Windows is blocking it. In Windows Settings, under Network & internet, open your Wi-Fi and set it to "Private network". If that does not help, search Windows for "Allow an app through Windows Firewall" and tick the boxes for "Node.js JavaScript Runtime".
 - A code works once, and for five minutes. **New code** makes another one. After five wrong codes in a row, pairing pauses for a minute, the next time for two, and the third time until you press **New code**. TalkMix's window says so when that happens. If it was not you, someone on your Wi-Fi is guessing codes: switch the phone remote off.
-- Up to 8 phones can be paired. **Remove** next to a phone in TalkMix unpairs it; so does "Remove this phone" on the phone. The list shows when each phone was paired and when it was last used, so you can tell which ones to remove. A paired phone stays paired until it is removed.
-- If the phone stops reaching TalkMix after the PC or the router was restarted, point the camera at the square again. The PC may have been given a new address, and the phone's browser treats that as a new place. The phone's old line in the list can then be removed.
+- Up to 8 phones can be paired. **Remove** next to a phone in TalkMix unpairs it; so does "Remove this phone" on the phone. The list shows when each phone was paired and when it was last used, so you can tell which ones to remove. A paired phone stays paired until it is removed. A phone that was paired more than once (in two browsers, or in its browser and from the Home screen) has one line for each time. "Remove this phone" unpairs only the one it was tapped in; to remove the phone for good, remove all of its lines in TalkMix.
+- If the phone stops reaching TalkMix after the PC or the router was restarted, point the camera at the square again. The PC may have been given a new address, and the phone's browser treats that as a new place. Then remove the phone's old line in the list: its old key works until you do. An icon on the Home screen has to be made again too (see "Put it on your Home screen" below).
 - TalkMix remembers the network the PC was on when you switched the phone remote on, but only by two things: the name Windows gives the network adapter (for most PCs simply "Wi-Fi") and the address range (for example 192.168.1.x). On a network with another address range the phone remote stays closed and TalkMix says "This PC is on a different network"; switch it off and on again to use it there. TalkMix cannot tell two Wi-Fi networks apart when both use the same address range, and many routers use the same one. In a cafe or a hotel with the same range as your home, the phone remote starts by itself. So switch it off before you take the PC anywhere else.
 - What a paired phone can see: the names and colours of your pads, the names of your songs and which of them had lost their file when TalkMix last looked, which song is loaded, whether it is paused and how far in it is, the two music levels ("They hear" and "You hear" for the music), whether Shuffle and Repeat are on, and whether TalkMix's window is open. It is never told a file name or a path.
 - What a paired phone can do: play a pad, stop a pad, stop all pads at once ("Stop all"; it does not stop the music), play or pause the music, go to the next or the previous song, and start a song it picks. It can change four settings: Shuffle, Repeat, and the two music levels. A level goes to the next ten at a time and never goes above 100 from a phone. A level you set higher at the PC stays until a phone turns it down. All phones together can make 10 such changes in 2 seconds. One phone can use up all ten; the other phones are then refused until it stops. If a phone does that, remove it. There is no such limit on pressing pads and starting songs.
 - What a paired phone cannot do: change any other setting (your voice, the pads' levels, program sound, devices, hotkeys, the phone remote), jump to a place inside a song, add, delete, rename or move sounds, or read anything else on the PC.
-- The phone's page as it is now, with its two tabs, was not tried with a real phone. (Pairing with the camera worked with one Android phone. That was with the page before this one.) The page was tried in a hidden browser on this PC, set to four screen sizes (320x568, 384x854, 412x915 and 854x384, and 360x640 for the search), with a stand-in for TalkMix's window, and once at one size with TalkMix's real page as the window, hidden and muted. Not tried at all: the buzz on a tap, a screen reader, a pull down on a real touch screen, the on-screen keyboard (so nobody has seen whether what a search finds stays clear of it), and an iPhone.
+- The phone's page as it is now, with its two tabs, the Home screen icon and **Full screen**, was not tried with a real phone. (Pairing with the camera worked with one Android phone. That was with the page before this one.) The page was tried in a hidden browser on this PC, set to four screen sizes (320x568, 384x854, 412x915 and 854x384, and 360x640 for the search), with a stand-in for TalkMix's window, and once at one size with TalkMix's real page as the window, hidden and muted. Not tried at all: the buzz on a tap, a screen reader, a pull down on a real touch screen, the on-screen keyboard (so nobody has seen whether what a search finds stays clear of it), and an iPhone.
 - The phone page listens on port 38918, on the PC's home-network address only, and only while the switch is on and TalkMix is running. If the PC is on more than one network, **Network** in the same place picks which one. TalkMix tries not to pick a VPN or a virtual network by itself, but it only knows the common ones by the name of their adapter. Check the address that TalkMix shows with the code. If it is not your home network, pick the right one under **Network**. A VPN can also be picked there by hand.
+
+**Put it on your Home screen**
+
+- Once the phone is paired, the page shows a short hint above the pads, until you tap **Got it**. In Chrome, open the menu and tap "Add to Home screen". In Samsung Internet, open the menu and look for "Home screen"; it may be under "Add page to". The names of these menus were not checked on a phone and may differ on yours. Do it in the browser you paired in: that browser keeps the phone's key.
+- You should then get a TalkMix icon (a white microphone on blue) with the name TalkMix. Android may put a small mark of the browser on its corner. While TalkMix is open on your PC, a tap on the icon opens the page straight on your pads, with no code to type.
+- If a tap on the icon shows your browser's own error page (such as "This site can't be reached") and not TalkMix: TalkMix is not open on the PC, the PC is off or asleep, the phone is on another Wi-Fi, or the PC has a new address. TalkMix cannot show anything of its own then: the phone keeps no copy of the page.
+- What to expect in Chrome: a shortcut. It opens the page as an ordinary Chrome tab, with the address bar. Chrome only makes a full-screen app of a page that comes over an encrypted link (https), and the phone remote's link is not encrypted. This is what Chrome's own code and documents say; it was not tried on a phone.
+- **Full screen** hides that address bar. It is a button beside the title, in any browser that can do it. Tap it each time you open the page: a browser does not let a page do this by itself. Leave full screen the way your phone does it for other pages. Loading the page again, also with **Reload**, leaves it too. After full screen was used, the hint about the Home screen stays away until the page is loaded again. On a phone held sideways the button is at the end of the Music tab, so it is easier to tap it before you turn the phone. The button is not there when the page runs as an app. If the phone refuses, the page says "This phone did not allow full screen." This was tried in a hidden browser on this PC, not on a phone.
+- What Samsung Internet does with such a page is not written down anywhere current. It may open TalkMix without the address bar, or as a tab. Try it on your phone.
+- The page is made for both. Without a browser bar it needs no Back and no Reload button of the browser: the banner that says TalkMix cannot be reached has its own **Reload**, which loads the page again only if TalkMix answers. That banner lies over the title line, so the pads do not move when it comes or goes. While it is shown, "Full screen" and "Remove this phone" are under it. The page keeps clear of the notch and of the gesture bar at the bottom, and a long press on a pad does not mark text or open a menu.
+- If TalkMix on the Home screen asks for the code again: some phones keep the Home screen's page apart from the browser, with a memory of its own (an iPhone is expected to; this was not tried). Type the code once there. TalkMix on the PC then lists it as one more phone, with "(Home screen)" after its name. That phone now has two lines in TalkMix and two keys. To remove it for good, remove both lines. "Remove this phone" on the phone only unpairs the one it was tapped in: the browser, or the app on the Home screen.
+- If the PC gets a new address, the icon still points at the old one, and a tap on it shows the browser's error page. A page that was still open says "Cannot reach TalkMix". Open TalkMix on the PC and look at the address under "Phone remote". If it changed: point the camera at the square again, put the page on the Home screen again, delete the old icon, and remove the phone's old line in TalkMix. Its old key works until you do. To make this rare, give the PC a fixed address in your router (often called "DHCP reservation" or "static lease").
+- TalkMix makes the icon by code when the phone remote starts. No picture file comes with it.
+- None of this was tried on a real phone. Not known until it is: whether the icon and the name show as meant, what the menus are called, whether Samsung Internet opens it full screen, whether an iPhone does, how the page sits around the notch and the gesture bar of a real phone, whether a long press on a pad really opens no menu, how **Reload** works under a thumb, and whether **Full screen** hides the address bar and how it is left. It was tried in a hidden browser on this PC, which was also started as an app window (no browser bar) and told to pretend a notch and a gesture bar. The long press and the taps on **Reload** were made-up presses in that browser.
 
 ## Safety and privacy
 
@@ -208,7 +278,7 @@ Your phone can be a button pad for TalkMix. Nothing is installed on the phone: i
 - **What add-ons may still do.** That short list holds for add-ons that have no access to TalkMix's address. An add-on that has been given access to 127.0.0.1 (as TalkMix's own add-on has) or to all websites can get round it, for example by opening TalkMix's page in a tab and working through that page. It can then do everything the window can, including seeing where your sound files are. TalkMix cannot prevent this, so only install add-ons you trust.
 - **The phone remote is not encrypted.** See "Phone remote" above.
 - **No internet.** TalkMix does not send anything to the internet: no updates, no statistics, no account. The only thing it opens to other devices is the phone remote, and only while you have switched that on.
-- **Unsigned programs.** `TalkMix.exe` and `bin\tmhelper.exe` are small C# programs built from the `helper` folder, by you or by whoever made your ready-made download. They are not signed, so Windows may warn when you start them, and Windows cannot tell you who made them. Use a ready-made download only when you trust the person you got it from.
+- **Unsigned programs.** `TalkMix.exe` and `bin\tmhelper.exe` are small C# programs built from the `helper` folder, by you or by whoever made your ready-made download. The setup and `uninstall.exe` are built from there as well. None of them is signed, so Windows may warn when you start one, and Windows cannot tell you who made them. Use a setup or a ready-made download only when you trust the person you got it from.
 
 More detail, and how to report a problem: [SECURITY.md](SECURITY.md).
 
@@ -216,8 +286,8 @@ More detail, and how to report a problem: [SECURITY.md](SECURITY.md).
 
 - `server.js` (Node.js, no packages): settings, sound library, hotkeys, and the link to the add-on. It listens on 127.0.0.1:38917 only.
 - `public\`: the window. The mixing is done here with Web Audio, in a Microsoft Edge app window.
-- `phone\`: the phone remote's page (`page.html`) and the rules for which network address it may use (`addr.js`). While the phone remote is switched on, a second, much smaller server listens on port 38918.
-- `helper\`: the source of two small programs, built with `helper\build.cmd`. `bin\tmhelper.exe` captures the sound of one program, registers the system-wide hotkeys, and switches the Windows default microphone. `TalkMix.exe` starts the server without a terminal window, with the Node.js in the folder `node` next to it when there is one. `helper\pack.js` makes the ready-made download.
+- `phone\`: the phone remote's page (`page.html`), the rules for which network address it may use (`addr.js`), and what a phone's Home screen asks for: the app's name and its icon, drawn by code (`home.js`). While the phone remote is switched on, a second, much smaller server listens on port 38918.
+- `helper\`: the source of two small programs, built with `helper\build.cmd`. `bin\tmhelper.exe` captures the sound of one program, registers the system-wide hotkeys, and switches the Windows default microphone. `TalkMix.exe` starts the server without a terminal window, with the Node.js in the folder `node` next to it when there is one. `helper\pack.js` makes the ready-made download, and `helper\make-setup.js` makes the installer from it and from `helper\setup.cs`.
 - `firefox-addon\`: the Firefox add-on.
 - `starter\`: the code that makes the starter sounds and songs. There are no sound files in it. TalkMix needs this folder next to `server.js` to add them.
 - `test\`: the tests.
@@ -232,10 +302,12 @@ Touch nothing of yours (own ports, a throwaway data folder, no sound):
 - `node test\sleep-test.js`: the server keeps running while its window is only disconnected.
 - `node test\defmic-guard-test.js`: the default-microphone guard, with a stand-in for the helper whose "Windows" is a file.
 - `node test\gate-test.js`: who may ask TalkMix for what (its own window, a program on this PC, a browser add-on, a web page), with the same stand-in.
-- `node test\phone-test.js`: the phone remote (pairing, what a paired phone can see and do, and what it cannot), the phone's page with its two tabs at four screen sizes, and the commands for button tools, on 127.0.0.1 only. Needs Edge or Brave, used hidden as the phone. `TALKMIX_PHONE_SHOT=<file.png>` also saves pictures of the page.
+- `node test\phone-test.js`: the phone remote (pairing, what a paired phone can see and do, and what it cannot), the phone's page with its two tabs at four screen sizes, the page as an app on the Home screen (its name and icon, the hint, a pretended notch and gesture bar), "Full screen" in a tab, and the commands for button tools, on 127.0.0.1 only. Needs Edge or Brave, used hidden as the phone. `TALKMIX_PHONE_SHOT=<file.png>` also saves pictures of the page and of the icon.
 - `node test\starter-test.js`: the starter sounds and songs. Every one is made and checked by numbers (nothing is played). A first start adds them once, the button brings back only what is missing, and a browser add-on or a web page cannot ask for them. The last part presses the button on TalkMix's page in a hidden Edge or Brave; without one, that part is skipped.
 
 `npm test` runs these six, one after the other.
+
+- `node test\setup-test.js`: the installer, on its own because it builds and starts several small programs. It installs, updates and removes a made-up TalkMix in a throwaway folder, quietly, with the shortcuts and the list of installed apps switched off. It starts no TalkMix. `--zip <the zip made by pack.js>` does the same with the real download; a zip in `dist` is found by itself. The window, the real shortcuts and the entry in the list of installed apps are not part of it.
 
 The tests below use the built helper: run `helper\build.cmd` first.
 
@@ -256,8 +328,9 @@ Use your real devices. Never run these during a call:
 ## Removing TalkMix
 
 1. Close TalkMix and wait ten seconds. It quits a few seconds after its window closes, and puts your old default microphone back.
-2. Delete its folder, and delete `%APPDATA%\TalkMix`. If Windows says that a file is in use, wait a little and try again.
-3. If you allowed the phone remote: search Windows for "Allow an app through Windows Firewall" and remove the "Node.js JavaScript Runtime" lines, unless another program of yours needs them. (With the ready-made download, the line is for the Node.js that was in TalkMix's folder.)
+2. If you used the installer: open Windows Settings > Apps > Installed apps, find TalkMix and choose **Uninstall**. (`uninstall.exe` in the TalkMix folder does the same.) It removes the files the setup installed, its shortcuts and its entry in that list, and nothing else. Your sounds and settings stay, unless you tick **Also delete my sounds and settings**. That cannot be undone.
+   If you used the zip or built TalkMix yourself: delete its folder, and delete `%APPDATA%\TalkMix`. If Windows says that a file is in use, wait a little and try again.
+3. If you allowed the phone remote: search Windows for "Allow an app through Windows Firewall" and remove the "Node.js JavaScript Runtime" lines, unless another program of yours needs them. (With the installer or the ready-made download, the line is for the Node.js that was in TalkMix's folder.)
 4. If you loaded the add-on, remove it in Firefox under Add-ons and themes.
 5. Uninstall VB-CABLE if you no longer want it. This was not tried, so the exact steps are not written here. Keep the unpacked VB-CABLE folder: the setup program in it is most likely also the one that removes the driver. Its maker, VB-Audio, can tell you how.
 6. Put your voice app back as it was. In Discord, under Voice & Video, switch back on what you switched off for TalkMix, and set the input device back to "Default" or to your microphone if you chose "CABLE Output".
@@ -267,5 +340,5 @@ Use your real devices. Never run these during a call:
 - The code was written with the help of an AI coding assistant.
 - Credits and names that belong to others: [CREDITS.md](CREDITS.md). TalkMix is not connected with or approved by the maker of any product named here.
 - Changes: [CHANGELOG.md](CHANGELOG.md).
-- The ready-made download also holds Node.js. It is a separate program by its own authors, under its own licence (`node\LICENSE` in the download). It is not part of TalkMix and not under TalkMix's licence.
+- The installer and the ready-made download also hold Node.js. It is a separate program by its own authors, under its own licence (`node\LICENSE` in the download). It is not part of TalkMix and not under TalkMix's licence.
 - Licence: GNU General Public License, version 3 (GPL-3.0-only). The full text is in [LICENSE](LICENSE). Copyright (C) 2026 the TalkMix authors. TalkMix is free software: you may use, share and change it under the terms of that licence. It comes with no warranty of any kind.

@@ -125,9 +125,22 @@ function findEdge() {
 
     let p = await ev('peak(2500)');
     check('voice reaches the outgoing mix, not your ears', p.mic > 0.02 && p.send > 0.02 && p.mon < 0.001, f(p));
-    await ev('__tm.patch("mic.muted", true); 1'); await sleep(300);
+    {
+    // the button beside the status line and the small one in "Who hears what" are the same switch
+    const mute = () => ev(`(() => { const b = document.getElementById('muteBtn'), m = document.getElementById('micMute'), r = b.getBoundingClientRect(), c = getComputedStyle(b).backgroundColor;
+      return [b.textContent, m.textContent, r.width > 100 && r.height > 20 && r.top >= 0 && r.bottom < innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b, c, __tm.state().mic.muted].join('|'); })()`);
+    const open = await mute();
+    await ev(`document.getElementById('muteBtn').click(); 1`); await sleep(300);
     p = await ev('peak(1500)');
     check('mute silences the voice', p.mic < 0.001 && p.send < 0.001, f(p));
+    const shut = await mute();
+    await ev(`document.getElementById('muteBtn').click(); 1`); await sleep(300);
+    p = await ev('peak(2500)');
+    const back = await mute();
+    check('the Mute button at the top is in sight, says what a click does, turns red, and lets the voice back in', open === 'Mute my mic|Mute|true|rgb(79, 140, 255)|false' && shut === 'Unmute my mic|Muted|true|rgb(229, 72, 77)|true' && back === open && p.mic > 0.02 && p.send > 0.02, [open, shut, back, f(p)].join(' / '));
+    await ev(`document.getElementById('micMute').click(); 1`); await sleep(300);
+    check('the small Mute button does the same', await mute() === shut, await mute());
+    }
 
     await ev(`__tm.playPad("${padId}"); 1`); p = await ev('peak(700)');
     check('pad plays to them and to you', p.send > 0.05 && p.mon > 0.05, f(p));
@@ -145,6 +158,48 @@ function findEdge() {
     check('music plays to them and to you', p.send > 0.02 && p.mon > 0.02, f(p));
     check('music position advances', await ev('__tm.A.musicEl.currentTime > 0.5'));
     await ev('__tm.A.musicEl.pause(); 1'); await sleep(300);
+
+    {
+    // removing a pad or a song asks first
+    const bin = { 'Content-Type': 'application/octet-stream' }, odd = 'Gone <b>&"1"';
+    const gp = (await req('POST', '/api/upload?kind=pads&name=' + encodeURIComponent(odd + '.wav'), wav(20, 0.3, 500), bin)).json.id, gs = (await req('POST', '/api/upload?kind=music&name=Goner.wav', wav(20, 0.3, 350), bin)).json.id;
+    await sleep(500);
+    const lib = async () => { const s = (await req('GET', '/api/state')).json; return ['pads', 'music'].map(k => (x => x ? (fs.existsSync(x.file) ? 'file' : 'no file') : 'gone')(s[k].items.find(x => x.id === (k === 'pads' ? gp : gs)))).join(); };
+    const st0 = (await req('GET', '/api/state')).json, { file: fp, name } = st0.pads.items.find(x => x.id === gp), fs1 = st0.music.items.find(x => x.id === gs).file;
+    const q = () => ev(`(() => { const d = document.getElementById('dlgDel'); return [d.open, d.open ? document.getElementById('delTitle').textContent : '', d.open ? document.getElementById('delText').textContent : '', document.activeElement.id, document.getElementById('dlgPad').open, document.getElementById('pName').value].join('|'); })()`);
+    const click = id => ev(`document.getElementById('${id}').focus(); document.getElementById('${id}').click(); 1`);      // a real press gives the button the focus first
+    const key = async k => { for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', Object.assign({ type }, k)); await sleep(250); };
+    const ESC = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, ENTER = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' };
+    const cross = () => ev(`document.querySelector('#trackList li[data-id="${gs}"] button').click(); 1`);
+    const q1 = (t, n) => 'true|Remove this ' + t + '?|"' + n + '" will be gone for good. This cannot be undone.|delNo';
+
+    await ev(`__tm.playPad("${gp}"); openPadDialog("${gp}"); document.getElementById('pName').value = 'typed'; 1`); await sleep(200);
+    await click('pDelete'); const a1 = await q();
+    await click('delYes'); await sleep(200); const a2 = await q();      // as fast as the second half of a double click
+    await key(ENTER); const a3 = await q();
+    await click('pDelete'); await sleep(100); await key(ESC); const a4 = await q();
+    await click('pDelete'); await click('delNo'); await sleep(200); const a5 = await q();
+    const on = await ev(`__tm.A.playing.has("${gp}")`), kept = await lib();
+    const back = 'false|||pDelete|true|typed';
+    check('"Remove pad" asks first, with the focus on "Keep it"; a too quick press, Enter, Escape and "Keep it" all keep the pad, its file, its sound and what was typed', a1 === q1('pad', name) + '|true|typed' && a2 === a1 && a3 === back && a4 === back && a5 === back && on && kept === 'file,file', [a1, a2, a3, a4, a5, on, kept].join(' / '));
+    await click('pDelete'); await sleep(600); await click('delYes'); await sleep(500);
+    const b1 = await q(), b2 = await lib();
+    check('"Remove" removes the pad, its sound and its file, and closes both windows', /^false\|\|\|[^|]*\|false\|/.test(b1) && b2 === 'gone,file' && !fs.existsSync(fp) && !await ev(`__tm.A.playing.has("${gp}")`), b1 + ' / ' + b2);
+
+    await ev(`__tm.playTrack("${gs}"); 1`); await sleep(500);
+    await cross(); const c1 = await q(); await key(ESC);
+    const c2 = await q(), c3 = await ev('[__tm.A.cur, __tm.A.musicEl.paused].join()'), c4 = await lib();
+    check('the cross next to a song asks first too; Escape keeps the song, and it plays on', c1.startsWith(q1('song', 'Goner')) && c2.startsWith('false') && c3 === gs + ',false' && c4 === 'gone,file', [c1, c2, c3, c4].join(' / '));
+    await cross(); await sleep(600); await click('delYes'); await sleep(500);
+    const d1 = await ev('[String(__tm.A.cur), __tm.A.musicEl.paused].join()'), d2 = await lib();
+    check('"Remove" removes the song and its file, and the music stops', d1 === 'null,true' && d2 === 'gone,gone' && !fs.existsSync(fs1), d1 + ' / ' + d2);
+
+    const gt = (await req('POST', '/api/upload?kind=music&name=Elsewhere.wav', wav(1, 0.3, 350), bin)).json.id; await sleep(400);
+    await ev(`document.querySelector('#trackList li[data-id="${gt}"] button').click(); 1`); const e1 = await q();
+    await post('/api/remove', { kind: 'music', id: gt }); await sleep(400);
+    check('a song that goes while the question is open takes the question with it', e1.startsWith(q1('song', 'Elsewhere')) && (await q()).startsWith('false'), e1 + ' / ' + await q());
+    await ev(`__tm.playTrack("${songId}"); 1`); await sleep(400); await ev('__tm.A.musicEl.pause(); 1'); await sleep(200);
+    }
 
     r = await post('/api/cmd', { type: 'play', id: padId }); p = await ev('peak(700)');
     check('remote "play pad" command (used by the add-on)', r.json.engines === 1 && p.send > 0.05, f(p) + ', engines ' + r.json.engines);
@@ -545,7 +600,7 @@ function findEdge() {
       // the song that is playing is removed in the window
       await preq('POST', '/cmd', { type: 'music', action: 'play', id: song2 }, token);
       await waitFor(async () => (await mus()).id === song2, 3000);
-      await ev(`document.querySelector('#trackList li[data-id="${song2}"] button').click(); 1`);
+      await ev(`document.querySelector('#trackList li[data-id="${song2}"] button').click(); 1`); await sleep(600); await ev(`document.getElementById('delYes').click(); 1`);
       await waitFor(async () => (await win()).items === 1 && (await mus()).id === '', 3000);
       m = await mus();
       const left = await deckOf();

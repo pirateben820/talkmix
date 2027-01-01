@@ -96,6 +96,7 @@ dialog label.check { display: flex; align-items: center; gap: 8px; color: var(--
 dialog input[type=text], dialog select { display: block; width: 100%; margin-top: 4px; background: #0f1115; color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 7px 8px; font: inherit; }
 dialog input[type=range] { display: block; width: 100%; margin-top: 6px; }
 dialog small { display: block; margin-top: 5px; color: var(--dim); }
+.deltext { margin: 0 0 4px; overflow-wrap: anywhere; }
 .swatches { display: flex; gap: 6px; margin-top: 6px; }
 .swatches button { width: 26px; height: 26px; border-radius: 50%; padding: 0; background: var(--c); border: 2px solid transparent; }
 .swatches button[aria-pressed="true"] { border-color: #fff; }
@@ -135,6 +136,8 @@ header #chipTap { flex: none; }                 /* "… is going out to them" is
 #statusLine[data-state="bad"]::before { background: var(--bad); }
 #statusLine[data-state="warn"] { color: #ffe2a8; }
 #statusLine[data-state="bad"] { color: #ffd4d6; }
+#muteBtn { flex: none; min-width: 124px; font-weight: 600; }
+#muteBtn[data-muted="true"] { background: var(--bad); }
 #statusFix { flex: none; }
 #helpBtn, .statusbar #btnSettings { flex: none; }
 

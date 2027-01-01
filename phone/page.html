@@ -5,27 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111317">
 <meta name="format-detection" content="telephone=no">
+<meta name="application-name" content="TalkMix">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TalkMix">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>TalkMix</title>
+<!-- For the phone's Home screen: what the app is called and its icon. The server that sends this page makes
+     these three itself (phone\home.js); they are the only addresses this page names. -->
+<link rel="manifest" href="/app.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <!-- The phone remote's page. server.js reads this file once and serves it from memory.
      It must stay ONE document: exactly one style block and one script block, written without
-     attributes (the server allows each by its hash), and no outside file of any kind. -->
+     attributes (the server allows each by its hash), and no file from anywhere else. -->
 <style>
 :root { --bg: #111317; --card: #1a1d23; --line: #2a2f38; --text: #e8eaee; --dim: #9aa3b2; --accent: #4f8cff; --ok: #3fb96b; --warn: #f0a93b; --bad: #e5484d; color-scheme: dark; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; overscroll-behavior-y: contain; }
 /* The page itself never scrolls: each tab is its own scroll area, and a pull down does not load the page anew. */
-body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior-y: contain; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+/* Opened from the Home screen there may be no browser bar at all: nothing on the page is marked or opens a menu on a long press (only the boxes to type in). */
+body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior-y: contain; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 50px; padding: 6px 14px 0; padding-top: calc(6px + env(safe-area-inset-top)); padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
 h1 { margin: 0; font-size: 19px; font-weight: 650; }
-#status { flex: none; margin: 6px 14px 0; padding: 8px 10px; border-radius: 9px; background: #3a2e14; border: 1px solid #6b5420; color: #ffe2a8; font-size: 14px; }
+/* The banner: what is wrong, and "Reload" where loading the page again can help (there may be no browser button for it).
+   It lies over the title line, as the line for a refused press does, and takes no room of its own: nothing on the
+   page moves when it comes or goes, so a thumb on its way to a pad still lands on that pad. */
+#warn { position: fixed; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); top: calc(4px + env(safe-area-inset-top)); z-index: 4; display: flex; align-items: center; border-radius: 9px; background: #3a2e14; border: 1px solid #6b5420; color: #ffe2a8; font-size: 14px; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); }
+#status { flex: 1 1 0; min-width: 0; margin: 0; padding: 8px 10px; }
+#reload { flex: none; min-width: 76px; min-height: 44px; margin: 4px; padding: 0 12px; background: #6b5420; color: #fff; font-size: 14px; font-weight: 600; }
 button, input { font: inherit; color: var(--text); touch-action: manipulation; }
 button { border: 0; border-radius: 10px; background: var(--accent); cursor: pointer; -webkit-user-select: none; user-select: none; }
 button:disabled { opacity: .5; }
 button:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); -webkit-appearance: none; appearance: none; }
+input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); -webkit-appearance: none; appearance: none; -webkit-user-select: text; user-select: text; }
 
-#pair { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; max-width: 420px; width: 100%; margin: 0 auto; }
+#pair { flex: 1; min-height: 0; overflow-y: auto; padding: 18px calc(14px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 14px; max-width: 420px; width: 100%; margin: 0 auto; }
 #pair > * { flex: none; }
 #pair p { margin: 0; }
 #code { font-size: 30px; text-align: center; letter-spacing: .18em; font-variant-numeric: tabular-nums; min-height: 64px; }
@@ -34,13 +50,26 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
 .dim { color: var(--dim); font-size: 14px; }
 .plain { padding: 14px; }
 #forget { flex: 0 1 auto; min-width: 44px; min-height: 44px; padding: 0 0 0 12px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1.15; text-align: right; text-decoration: underline; }
+/* "Full screen" stands beside the title, away from "Remove this phone": all the room that is left lies between the two.
+   While full screen is on it cannot be seen or tapped but keeps its place, so nothing in that line moves (a second tap
+   on the same spot never meets "Remove this phone"). */
+#full { flex: none; min-width: 44px; min-height: 44px; margin-right: auto; padding: 0 12px; background: var(--line); font-size: 14px; line-height: 1.15; }
+#full.away { visibility: hidden; }
+/* "Tap again to remove this phone" goes onto two lines: it never grows towards "Full screen" */
+#head #forget { max-width: 9.5em; }
 
 /* Paired: the open tab on top (#stage), under it the song line, the bar and the tabs. */
-#deck { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-#stage { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; }
+/* (a notch at the side, on a phone held sideways: each part keeps clear of it by itself, so the bar's background still runs to the edge) */
+#deck { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+#stage { flex: 1; min-height: 0; min-width: 0; position: relative; display: flex; flex-direction: column; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 .view { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; }
 
 /* Pads */
+/* shown once, above the pads, until "Got it": how to put this page on the Home screen */
+#hint { margin: 10px 14px 2px; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+#hint p { margin: 0; }
+#hintTitle { font-weight: 600; }
+#hintOk { align-self: flex-end; min-width: 96px; min-height: 44px; padding: 0 16px; font-size: 15px; font-weight: 600; }
 #top { padding: 8px 14px 0; }
 #grid { padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; align-content: start; }
 .pad { min-height: 84px; padding: 10px; display: flex; align-items: flex-start; text-align: left; background: var(--line); color: #fff; font-weight: 600; font-size: 16px; line-height: 1.2; overflow: hidden; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
@@ -58,7 +87,7 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
 #mTop { order: 1; padding: 8px 14px 0; }
 #songs { order: 2; }
 #snone { order: 3; }
-#mFoot { order: 4; padding: 4px 14px 12px; text-align: center; }
+#mFoot { order: 4; padding: 4px 14px 12px; display: flex; justify-content: center; gap: 10px; }
 #mFoot:empty { display: none; }
 #mFoot #forget { padding: 0 12px; text-align: center; }
 #panel { order: 5; margin-top: auto; position: -webkit-sticky; position: sticky; bottom: 0; z-index: 1; padding: 10px 14px; background: var(--card); border-top: 1px solid var(--line); }
@@ -99,11 +128,12 @@ input { width: 100%; min-height: 48px; padding: 8px 12px; border-radius: 10px; b
 .num:empty::after { content: none; }
 
 /* The song line: on the Pads tab only. Its height is always kept, so the pads never jump when a song starts. */
-#now { flex: none; position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 0; border-top: 1px solid var(--line); background: var(--card); text-align: left; font-size: 15px; }
+#now { flex: none; position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left)); border-radius: 0; border-top: 1px solid var(--line); background: var(--card); text-align: left; font-size: 15px; }
 #now .prog { position: absolute; left: 0; right: 0; top: 0; height: 3px; border-radius: 0; }
 #deck[data-tab="music"] #now { display: none; }
 
 /* The bar (previous, play or pause, next, Stop all), and under it the tabs. */
+#dock { background: var(--card); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 #bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--card); border-top: 1px solid var(--line); }
 .round { flex: 0 0 56px; width: 56px; min-height: 56px; padding: 0; border-radius: 50%; background: var(--line); display: flex; align-items: center; justify-content: center; }
 .round svg { width: 24px; height: 24px; fill: currentColor; pointer-events: none; }
@@ -126,7 +156,7 @@ button.no { animation: no .45s ease-out; }
    it never takes a tap: a tap on it goes to what is under it. */
 #toast { position: fixed; left: calc(14px + env(safe-area-inset-left)); right: calc(14px + env(safe-area-inset-right)); top: calc(4px + env(safe-area-inset-top)); z-index: 5; pointer-events: none; padding: 8px 12px; border-radius: 10px; background: #3b1c1f; border: 1px solid #6e2c31; color: #ffd4d6; font-size: 14px; text-align: center; }
 
-@media (max-width: 339px) { #grid { grid-template-columns: 1fr 1fr; gap: 8px; } }
+@media (max-width: 339px) { #grid { grid-template-columns: 1fr 1fr; gap: 8px; } #head #full { width: 60px; } }      /* "Full screen" on two lines there */
 @media (max-height: 699px) {
   #panel { order: 0; position: static; margin-top: 0; border-top: 0; border-bottom: 1px solid var(--line); }
   #lvlBtn { display: block; }
@@ -136,9 +166,10 @@ button.no { animation: no .45s ease-out; }
   #deck.find #panel { display: none; }
 }
 /* A short screen (a phone held sideways): no title line and no song line; the tabs, play or pause and "Stop all"
-   share one row. The script moves previous and next into the Music tab, and "Remove this phone" to its end. */
+   share one row. The script moves previous and next into the Music tab, and "Full screen" and "Remove this phone" to its end. */
 @media (max-height: 479px) {
-  body.on > header, #now { display: none; }
+  body.on > header, #now, #hint { display: none; }
+  body.on { padding-top: env(safe-area-inset-top); }      /* the title line kept clear of the top edge; without it the page does */
   #dock { display: flex; align-items: stretch; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
   #tabs { order: -1; flex: 1 1 0; min-width: 0; border-top: 0; padding-bottom: 0; }
   #bar { flex: 1 1 0; min-width: 0; padding: 4px 14px; border-top: 0; }
@@ -156,9 +187,10 @@ button.no { animation: no .45s ease-out; }
 <body>
 <header id="head">
   <h1>TalkMix</h1>
+  <button id="full" type="button" hidden>Full screen</button>
   <button id="forget" type="button" hidden>Remove this phone</button>
 </header>
-<p id="status" role="status" hidden></p>
+<div id="warn" hidden><p id="status" role="status" hidden></p><button id="reload" type="button" hidden>Reload</button></div>
 
 <main id="pair" hidden>
   <p><label for="code">Type the code shown in TalkMix on your PC</label></p>
@@ -166,6 +198,7 @@ button.no { animation: no .45s ease-out; }
   <button id="pairBtn" type="button">Pair</button>
   <p id="pairMsg" role="alert"></p>
   <p class="dim">In TalkMix, open "Devices &amp; setup" and look under "Phone remote". This phone must be on the same Wi-Fi as the PC.</p>
+  <p id="pairApp" class="dim" hidden>Opened from your Home screen and asked for the code again? Some phones keep the Home screen's TalkMix apart from the browser. Pair it here once.</p>
 </main>
 
 <main id="deck" data-tab="pads" hidden>
@@ -173,6 +206,11 @@ button.no { animation: no .45s ease-out; }
     <!-- One section per tab: id "view-" + its name. A further tab is one more section here, one more button in
          #tabs and one more name in TABS in the script. -->
     <section id="view-pads" class="view" role="tabpanel" aria-labelledby="tab-pads">
+      <div id="hint" role="note" hidden>
+        <p id="hintTitle">Put TalkMix on your Home screen</p>
+        <p id="hintHow" class="dim"></p>
+        <button id="hintOk" type="button">Got it</button>
+      </div>
       <div id="top"><input id="q" type="search" placeholder="Search pads" aria-label="Search pads" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></div>
       <div id="grid"></div>
       <p id="none" class="dim" hidden></p>
@@ -219,13 +257,23 @@ button.no { animation: no .45s ease-out; }
   // TalkMix's phone remote. Everything it does goes to the address this page came from, and to nothing else:
   // pair (POST /pair), ask what to show (GET /deck), press (POST /cmd), change one of four music settings
   // (POST /set: Shuffle, Repeat, and "up" or "down" for the two music levels, never a number), and forget
-  // (POST /unpair). Every name is put on the page with textContent.
+  // (POST /unpair). "Reload" asks for the page itself first (GET /), to see that TalkMix answers.
+  // Every name is put on the page with textContent.
   // The part of the address after "#" is kept for the pairing code: the tabs do not use it.
+  // It keeps three things in this browser: the phone's token, the open tab (until the browser tab is closed), and
+  // that the Home screen hint was closed.
   var $ = function (id) { return document.getElementById(id); };
-  var KEY = 'talkmix.phone.token', TABKEY = 'talkmix.phone.tab';
+  var KEY = 'talkmix.phone.token', TABKEY = 'talkmix.phone.tab', HINTKEY = 'talkmix.phone.hint';
   var TABS = ['pads', 'music'];   // one name per tab: its button is "tab-" + name, its screen "view-" + name
-  var NET = 'Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi-Fi? If both are fine, point the camera at the square in TalkMix again.';
+  // What the banner says when no answer comes. ("Wi-Fi" is written with a hyphen that a line never breaks at.)
+  // Once "Reload" got no answer either, it also says what else it can be: the PC has a new address. Only a page that
+  // runs as an app from the Home screen is told to put it there again; an ordinary tab may never have been put there.
+  var NET = 'Cannot reach TalkMix. Is it open on your PC, and is this phone on the same Wi\u2011Fi?';
+  var MOVED = ' If both are fine, the PC may have a new address: point the camera at the square in TalkMix again.';
+  var noAnswer = false;           // "Reload" was tapped and no answer came
+  function net() { return NET + (noAnswer ? MOVED + (asApp() ? ' Then put TalkMix on your Home screen again.' : '') : ''); }
   var mem = null;                 // the token, when this browser will not keep anything (some private tabs)
+  var hintGone = false;           // "Got it" was pressed (kept here as well, for a browser that keeps nothing)
   var padSig = null, songSig = null, pairing = false, toastTimer = 0, forgetTimer = 0, findTimer = 0;
   var linkCode = '';              // a code from the address that has not been used (this phone was paired already when it came)
   var scrolls = {};               // how far each tab was scrolled when it was left
@@ -253,9 +301,20 @@ button.no { animation: no .45s ease-out; }
     return { status: r.status, json: j && typeof j === 'object' ? j : {} };
   }
 
-  function status(text) { $('status').textContent = text || ''; $('status').hidden = !text; }
+  // The banner. reload = "Reload" is offered with it: for what loading the page again can put right.
+  // When "Reload" goes by itself (TalkMix answers again), where it was is kept for a moment: see "a tap that came too late".
+  var goneAt = 0, goneBox = null;
+  function status(text, reload) {
+    var w = $('warn'), r = $('reload');
+    if (!w.hidden && !r.hidden && !(text && reload)) { goneBox = r.getBoundingClientRect(); goneAt = performance.now(); }
+    $('status').textContent = text || ''; $('status').hidden = !text; r.hidden = !(text && reload); w.hidden = !text;
+    lay();
+  }
+  // The line for a refused press lies over the title line; while the banner is there, it lies just under the banner.
+  function lay() { var w = $('warn'); $('toast').style.top = w.hidden ? '' : Math.round(w.getBoundingClientRect().bottom + 4) + 'px'; }
   function toast(text) {
     clearTimeout(toastTimer);
+    lay();
     $('toast').textContent = text; $('toast').hidden = false;
     toastTimer = setTimeout(function () { $('toast').hidden = true; }, 3500);
   }
@@ -270,17 +329,20 @@ button.no { animation: no .45s ease-out; }
 
   // ---- not paired ----
   function showPair(msg) {
-    padSig = null; songSig = null; status('');
+    padSig = null; songSig = null; noAnswer = false; status('');
     document.body.classList.remove('on');
     $('deck').hidden = true; $('toast').hidden = true; $('forget').hidden = true; $('pair').hidden = false;
     $('pairMsg').textContent = msg || '';
+    look();
   }
+  // The name this phone gets in TalkMix's list. A page that runs as an app from the Home screen says so: on a phone
+  // that keeps such a page apart from the browser, one phone is paired twice, and the list then tells the two apart.
   function myName() {
-    var u = navigator.userAgent || '';
-    if (/iPhone/.test(u)) return 'iPhone';
-    if (/iPad/.test(u)) return 'iPad';
-    if (/Android/.test(u)) return /Mobile/.test(u) ? 'Android phone' : 'Android tablet';
-    return 'Phone';
+    var u = navigator.userAgent || '', n = 'Phone';
+    if (/iPhone/.test(u)) n = 'iPhone';
+    else if (/iPad/.test(u)) n = 'iPad';
+    else if (/Android/.test(u)) n = /Mobile/.test(u) ? 'Android phone' : 'Android tablet';
+    return asApp() ? n + ' (Home screen)' : n;
   }
   async function pair(code) {
     if (pairing) return;
@@ -300,8 +362,52 @@ button.no { animation: no .45s ease-out; }
     else showPair('This phone was removed. Pair it again.');
   }
 
+  // ---- on the Home screen ----
+  // Opened from the Home screen as an app of its own (no browser bar)? An entry that opens an ordinary browser tab
+  // cannot be told from that tab, and needs nothing: it has the browser's own buttons.
+  // This is the one place that decides it. "display-mode: fullscreen" is left out on purpose: an ordinary tab that is
+  // full screen (the button "Full screen", or the browser's own) says that too, and it is no app. The manifest asks for
+  // "standalone", and a browser that does not give that goes on to "minimal-ui" or a tab, never to "fullscreen".
+  var app = window.matchMedia ? window.matchMedia('(display-mode: standalone), (display-mode: minimal-ui)') : null;
+  function asApp() { return !!(app && app.matches) || navigator.standalone === true; }
+  function hintSeen() { try { return hintGone || localStorage.getItem(HINTKEY) === '1'; } catch (e) { return hintGone; } }
+  // What depends on how the page is shown (as an app, in a tab, in a tab that is full screen).
+  // The hint is shown until "Got it" was pressed once, and never to a page that already runs as an app. In a tab that is
+  // full screen it waits: the browser's menu it speaks of is not on the screen then. It comes back when the page is loaded
+  // again, not when full screen is left: that can happen at any moment, and the pads must not move down under a thumb.
+  // The pairing screen says one thing more to an app: on some phones it has a memory of its own, and so asks for the code again.
+  // "Full screen" is offered to a paired phone in a tab, where the browser can do it.
+  var wasFull = false;            // this page was full screen since it was loaded
+  function look() {
+    var a = asApp(), f = isFull();
+    if (f) wasFull = true;
+    $('hint').hidden = hintSeen() || a || wasFull; $('pairApp').hidden = !a;
+    $('full').hidden = a || !canFull() || $('deck').hidden; $('full').classList.toggle('away', f);
+  }
+
+  // ---- full screen ----
+  // Over a link that is not encrypted a phone's browser may open even the Home screen's entry as an ordinary tab, with
+  // its address bar. A page may still ask for the whole screen after a tap. Leaving it is the phone's own gesture (the
+  // browser says which), and loading the page again leaves it too.
+  function isFull() { return !!document.fullscreenElement; }
+  function canFull() { return document.fullscreenEnabled === true && !!document.documentElement.requestFullscreen; }
+  // Asked without the phone's own bars first ("hide"); if that is refused, asked plainly.
+  async function goFull(el) {
+    var page = document.documentElement;
+    try { await page.requestFullscreen({ navigationUI: 'hide' }); }
+    catch (e) { try { await page.requestFullscreen(); } catch (e2) { if (!isFull()) refuse(el, 'This phone did not allow full screen.'); } }
+  }
+  // One line that says how. The menus' names were not seen on a phone, so the line for Samsung Internet holds for
+  // either of the two names its menu is said to have.
+  function hintHow() {
+    var u = navigator.userAgent || '';
+    if (/SamsungBrowser/.test(u)) return 'Open the browser\'s menu and look for "Home screen". It may be under "Add page to".';
+    if (/iPhone|iPad/.test(u)) return 'Tap Share, then "Add to Home Screen".';
+    return 'Open the browser\'s menu and tap "Add to Home screen".';
+  }
+
   // ---- paired ----
-  function showDeck() { document.body.classList.add('on'); $('pair').hidden = true; $('forget').hidden = false; $('deck').hidden = false; }
+  function showDeck() { document.body.classList.add('on'); $('pair').hidden = true; $('forget').hidden = false; $('deck').hidden = false; look(); }
 
   // The tabs. One tap swaps the screen: nothing is loaded and nothing is asked. The open tab is kept for as long
   // as this browser tab lives (so a reload, or a pull down by accident, comes back to it); a new one opens on Pads.
@@ -318,14 +424,14 @@ button.no { animation: no .45s ease-out; }
     });
     try { sessionStorage.setItem(TABKEY, name); } catch (e) { }
   }
-  // A short screen (under 480 px high): previous and next live in the Music tab, and "Remove this phone" at its
-  // end, because the title line is not shown there. Play or pause stays in the bar, beside "Stop all", so it is in
-  // reach on every tab. On every other screen all three are in the bar, and "Remove this phone" in the title line.
+  // A short screen (under 480 px high): previous and next live in the Music tab, and "Full screen" and "Remove this
+  // phone" at its end, because the title line is not shown there. Play or pause stays in the bar, beside "Stop all",
+  // so it is in reach on every tab. On every other screen all three are in the bar, and those two in the title line.
   var low = window.matchMedia ? window.matchMedia('(max-height: 479px)') : null;
   function place() {
     var s = !!(low && low.matches);
     ['mPrev', 'mToggle', 'mNext'].forEach(function (id) { if (s && id !== 'mToggle') $('pTrans').appendChild($(id)); else $('bar').insertBefore($(id), $('stopAll')); });
-    (s ? $('mFoot') : $('head')).appendChild($('forget'));
+    ['full', 'forget'].forEach(function (id) { (s ? $('mFoot') : $('head')).appendChild($(id)); });
   }
   // The songs are being searched (the box has the cursor, or writing in it). On a screen under 700 px high the panel
   // then makes room (see the style), so what is found is not behind the phone's keyboard.
@@ -445,6 +551,7 @@ button.no { animation: no .45s ease-out; }
   // live = the last question was answered and TalkMix's window is open. If not, the time and the progress line are hidden.
   function setLive(on) { $('deck').classList.toggle('stale', !on); }
   function render(d) {
+    noAnswer = false;
     status(d.open ? '' : "TalkMix's window is not open on your PC, so nothing will play.");
     renderPads(Array.isArray(d.pads) ? d.pads : []);
     renderSongs(Array.isArray(d.songs) ? d.songs : [], Array.isArray(d.missing) ? d.missing : []);
@@ -462,8 +569,8 @@ button.no { animation: no .45s ease-out; }
       if (r.status === 401) removed();
       else if (p !== presses || n < shown) { }      // asked before the last press was answered, or older than what is shown: thrown away
       else if (r.status === 200) { shown = n; linkCode = ''; render(r.json); }      // TalkMix knows this phone: a code from the address is not needed, and is forgotten
-      else { status('TalkMix gave an answer this page does not understand. Load the page again.'); setLive(false); }
-    } catch (e) { if (token() && p === presses && n >= shown) { status(NET); setLive(false); } }
+      else { status('TalkMix gave an answer this page does not understand. Tap Reload.', true); setLive(false); }
+    } catch (e) { if (token() && p === presses && n >= shown) { status(net(), true); setLive(false); } }
     asking--;
   }
   // A press. It flashes and buzzes at once; if TalkMix refuses it, it shakes and the reason is shown.
@@ -479,7 +586,7 @@ button.no { animation: no .45s ease-out; }
       if (r.status === 200) ok = true;
       else if (r.status === 404) refuse(el, music ? 'That song is no longer in TalkMix.' : 'That pad is no longer in TalkMix.');
       else refuse(el, r.status !== 400 && r.json.error || 'That did not work.');
-    } catch (e) { presses++; status(NET); setLive(false); refuse(el, 'No answer from TalkMix.'); }      // the banner says the rest
+    } catch (e) { presses++; status(net(), true); setLive(false); refuse(el, 'No answer from TalkMix.'); }      // the banner says the rest
     refresh(true);
     if (music) setTimeout(function () { refresh(true); }, 500);
     return ok;
@@ -516,13 +623,37 @@ button.no { animation: no .45s ease-out; }
     $(k + 'Down').onclick = function () { send(this, '/set', { key: 'music.' + k, value: 'down' }); };
     $(k + 'Up').onclick = function () { send(this, '/set', { key: 'music.' + k, value: 'up' }); };
   });
+  $('hintOk').onclick = function () { hintGone = true; try { localStorage.setItem(HINTKEY, '1'); } catch (e) { } look(); };
+  $('full').onclick = function () { goFull(this); };
+  document.addEventListener('fullscreenchange', look);
+  // "Reload" in the banner: the page's own, for where there is no browser button. TalkMix is asked first, and the
+  // page is only loaded again if it answers. With no answer the page stays (and keeps asking by itself): a page that
+  // cannot be loaded would leave nothing on the screen but the browser's error.
+  $('reload').onclick = async function () {
+    var b = this, got = 0;
+    b.disabled = true;
+    try { got = (await api('GET', '/', null, true)).status; } catch (e) { }
+    if (got === 200) { location.reload(); return; }
+    b.disabled = false;
+    if (!got) { noAnswer = true; status(net(), true); }      // nothing came back at all: the banner now also says what else it can be
+    refuse(b, 'No answer from TalkMix.');
+  };
+  // A tap that came too late: "Reload" went by itself a moment ago (TalkMix answers again), and the finger lands where
+  // it was. That tap is not taken. It was meant for "Reload", not for what lies under it. (If "Reload" is back by then, the tap is its own.)
+  document.addEventListener('click', function (e) {
+    if (goneBox && $('reload').hidden && performance.now() - goneAt < 700 && e.clientX >= goneBox.left && e.clientX <= goneBox.right && e.clientY >= goneBox.top && e.clientY <= goneBox.bottom) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  // a long press opens no browser menu over a pad or a song (the boxes to type in keep theirs, for "Paste")
+  document.addEventListener('contextmenu', function (e) { if (!e.target || e.target.tagName !== 'INPUT') e.preventDefault(); });
   TABS.forEach(function (t) { $('tab-' + t).onclick = function () { show(t); }; });
   $('now').onclick = function () { show('music'); };
-  // asked twice, so a slip of the thumb does not unpair the phone
+  // asked twice, so a slip of the thumb does not unpair the phone; and a second tap within half a second is not taken,
+  // so a double tap does not either
   $('forget').onclick = async function () {
     var b = this;
+    if (b.armed && performance.now() - b.armedAt < 500) return;
     clearTimeout(forgetTimer);
-    if (!b.armed) { b.armed = true; b.textContent = 'Tap again to remove this phone'; forgetTimer = setTimeout(function () { b.armed = false; b.textContent = 'Remove this phone'; }, 4000); return; }
+    if (!b.armed) { b.armed = true; b.armedAt = performance.now(); b.textContent = 'Tap again to remove this phone'; forgetTimer = setTimeout(function () { b.armed = false; b.textContent = 'Remove this phone'; }, 4000); return; }
     b.armed = false; b.textContent = 'Remove this phone';
     try { await api('POST', '/unpair', {}); } catch (e) { toast('No answer from TalkMix. Try again.'); return; }
     keep(null); showPair('This phone is no longer paired.');
@@ -542,6 +673,9 @@ button.no { animation: no .45s ease-out; }
     else if (code) { showPair(''); $('code').value = code; pair(code); }
     else showPair('');
   }
+  $('hintHow').textContent = hintHow();
+  look();
+  if (app) { if (app.addEventListener) app.addEventListener('change', look); else if (app.addListener) app.addListener(look); }
   place();
   if (low) { if (low.addEventListener) low.addEventListener('change', place); else if (low.addListener) low.addListener(place); }
   show(savedTab());

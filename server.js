@@ -37,6 +37,9 @@ const HELPER_WAIT_MS = Math.max(200, +process.env.TALKMIX_HELPER_WAIT_MS || 4000
 // A copy of TalkMix that was moved without its "phone" folder must still start: only the phone remote is then missing.
 let phoneNet = null;
 try { phoneNet = require('./phone/addr'); } catch (e) { console.error('phone remote: phone\\addr.js not found', e.message); }
+// The page as an app on the phone's Home screen: its manifest and its icon (made by code, see phone\home.js)
+let phoneHome = null;
+try { phoneHome = require('./phone/home'); } catch (e) { console.error('phone remote: phone\\home.js not found', e.message); }
 const PHONE_PORT = +process.env.TALKMIX_PHONE_PORT || PORT + 1;     // 38918, the one after TalkMix's own
 // Tests: listen on this address and nowhere else ('' = not told: pick the home network; null = told one it must not use).
 const PHONE_HOST = phoneNet ? phoneNet.fixedHost(process.env.TALKMIX_PHONE_HOST, NO_WINDOW) : null;
@@ -864,15 +867,23 @@ function runCmd(body, wide) {
 
 // ---------- phone remote ----------
 // A second server, running only while "Use my phone as a button pad" is switched on. It listens
-// on ONE address of the home network and knows seven routes: the page, pair, pads, deck, cmd, set, unpair.
+// on ONE address of the home network and knows twelve routes: the page, pair, pads, deck, cmd, set, unpair,
+// and the five a phone's browser asks for by itself when the page is put on the Home screen (the manifest
+// and four pictures of the icon: fixed bytes, see phone\home.js).
 // Nothing of the server further down can be reached through it, and gate() is not loosened for it.
 // A phone proves who it is with a token it got when it was paired with the code shown in the
-// window; the token travels in a header of its own, which a foreign web page cannot send.
+// window; the token travels in a header of its own, which a foreign web page cannot send. The page and those
+// five are given without it: a browser asks for them before pairing, and never sends that header with them.
 const PHONE_LOCK_MS = Math.max(200, +process.env.TALKMIX_PHONE_LOCK_MS || 60000);   // pairing is refused this long after 5 wrong codes, twice as long the next time
 const PHONE_LOCKS = 3;                  // the third time in a row it stays refused until "New code" is pressed in the window
 const PHONE_PER_ADDR = 8;               // connections one device may hold at a time (64 for all of them together)
 const PHONE_BODY = 2048;                // bytes a phone may send in one request
-const PHONE_HEAD = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
+// Sent with every reply TalkMix makes on the phone remote, also with "forbidden" and "not found". (Node.js answers two
+// broken kinds of request by itself, without these: one with no Host, and one with an "Expect" it does not know. No
+// web page can make a browser send either.) The last one tells a browser not
+// to hand the reply to any other website (as a picture, a script, or a request made blind). Without it such a site
+// could tell an address that is there from one that is not, and so that this is TalkMix.
+const PHONE_HEAD = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Cross-Origin-Resource-Policy': 'same-origin' };
 const NO_WINDOW_SET_MSG = "TalkMix's window is not open, so nothing was changed.";
 // What a paired phone may change (POST /set), and how. This is the whole list, and it is a list of its own: the
 // settings TalkMix's window may change (PATCHABLE) are not looked at here, so a setting added there is not opened
@@ -940,14 +951,27 @@ function nowView() {
 const deckJson = () => '{"open":' + (rt.engines > 0) + ',' + deckPart() + ',"music":' +
   JSON.stringify(Object.assign(nowView(), { send: state.music.send, mon: state.music.mon, shuffle: state.music.shuffle, repeat: state.music.repeat })) + '}';
 // The page is read once and served from memory: one document, its one <style> and one <script>
-// allowed by their hashes and nothing else (no other script, no outside file, no framing).
+// allowed by their hashes and nothing else (no other script, no framing). The only files it may load are
+// the manifest and pictures this same server gives out ('self'): its Home screen icon.
 let PHONE_PAGE = null, PHONE_CSP = '';
 try {
   const html = fs.readFileSync(path.join(ROOT, 'phone', 'page.html'), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');   // browsers hash it with plain line ends
   const hash = tag => { const m = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(html); return m ? `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'` : "'none'"; };
-  PHONE_CSP = `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  PHONE_CSP = `default-src 'none'; script-src ${hash('script')}; style-src ${hash('style')}; connect-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
   PHONE_PAGE = Buffer.from(html, 'utf8');
 } catch (e) { console.error('phone remote: page not found', e.message); }
+
+// The manifest and the icon's pictures, by route. Made once, when the phone remote first starts, and kept.
+let PHONE_OPEN = null;
+function phoneOpen() {
+  if (!PHONE_OPEN) {
+    const by = {};
+    // (if the drawing ever failed, the phone remote would still run: the five would then be answered with "not found")
+    try { const made = phoneHome.files(); for (const p of Object.keys(made)) by['GET ' + p] = made[p]; } catch (e) { console.error('phone remote: the Home screen icon could not be made', e.message); }
+    PHONE_OPEN = by;
+  }
+  return PHONE_OPEN;
+}
 
 let mainUp = false, phoneSrv = null, phoneTick = null, phoneAgain = null;
 let codeUntil = 0, codeTimer = null, pairBad = 0, pairLockUntil = 0, pairLocks = 0, lockTimer = null;
@@ -994,7 +1018,7 @@ function syncPhone() {
   if (!state.phone.on || !mainUp || closing) { stopPhone(); rt.phone.addrs = []; rt.phone.err = ''; }
   else {
     phoneTick = setInterval(syncPhone, 15000);
-    if (!phoneNet || !PHONE_PAGE) { stopPhone(); rt.phone.addrs = []; rt.phone.err = 'A TalkMix file is missing (the "phone" folder), so the phone remote cannot start.'; }
+    if (!phoneNet || !PHONE_PAGE || !phoneHome) { stopPhone(); rt.phone.addrs = []; rt.phone.err = 'A TalkMix file is missing (the "phone" folder), so the phone remote cannot start.'; }
     else if (PHONE_HOST === null) { stopPhone(); rt.phone.addrs = []; rt.phone.err = 'TALKMIX_PHONE_HOST is not an address the phone remote may use.'; }
     else {
       // Only on the network it was switched on for (state.phone.net): on any other one it stays shut and says so.
@@ -1021,6 +1045,7 @@ function pinPhoneNet() {
   if (pick.addr) state.phone.net = phoneNet.netOf(nets, pick.addr);
 }
 function startPhone(addr, again) {
+  phoneOpen();      // the icon is drawn before the first phone asks for it
   const srv = phoneSrv = http.createServer({ maxHeaderSize: 8192, connectionsCheckingInterval: 5000 }, (req, res) => phoneRequest(srv, req, res));
   srv.addr = addr; srv.self = `${addr}:${PHONE_PORT}`; srv.socks = new Set(); srv.per = new Map();
   srv.headersTimeout = 8000; srv.requestTimeout = 10000; srv.keepAliveTimeout = 4000; srv.maxConnections = 64;   // a stuck or greedy client cannot hold it up
@@ -1118,6 +1143,17 @@ async function phoneRequest(srv, req, res) {
     // the path exactly as it was sent (never tidied up, so "/x/../pads" is not "/pads")
     const route = req.method + ' ' + String(req.url).split('?')[0];
     if (route === 'GET /') return psend(res, 200, PHONE_PAGE);
+    // The Home screen's five: the manifest and the icon. They are the same bytes for everybody and say nothing about
+    // this PC, the deck or pairing, so no token is asked for (a browser fetches them by itself and cannot send one).
+    // Another site may not use them. A request the browser marks as another site's is refused here; but to a plain
+    // http address on the home network browsers send no such mark, so there it is the header sent with every reply
+    // (PHONE_HEAD: "not for another website") that keeps them from it.
+    if (['GET /app.webmanifest', 'GET /icon-192.png', 'GET /icon-512.png', 'GET /icon-maskable-512.png', 'GET /apple-touch-icon.png'].includes(route)) {
+      const f = phoneOpen()[route], from = req.headers['sec-fetch-site'];
+      if (!f) return no(404, 'not found');
+      if (from && from !== 'same-origin' && from !== 'none') return no(403, 'forbidden');
+      return psend(res, 200, f.body, { 'Content-Type': f.type, 'Cache-Control': f.keep, 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" });
+    }
     if (!['POST /pair', 'GET /pads', 'GET /deck', 'POST /cmd', 'POST /set', 'POST /unpair'].includes(route)) return no(404, 'not found');
     const sfs = req.headers['sec-fetch-site'];          // browsers that send it say where the request was made
     if (sfs && sfs !== 'same-origin') return no(403, 'forbidden');

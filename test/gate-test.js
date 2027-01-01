@@ -401,6 +401,36 @@ const dropped = (p, more) => new Promise(res => {
     for (const type of ['multipart/form-data; boundary=----x', 'application/x-www-form-urlencoded', 'text/plain', 'TEXT/PLAIN; charset=UTF-8']) forms.push((await request('POST', '/api/upload?kind=pads&name=web.mp3', { body: Buffer.alloc(2000, 1), headers: { 'Content-Type': type, Referer: 'https://evil.example/' } })).status);
     check('uploads: what a web form can send is refused; nothing is added', forms.every(x => x === 415) && (await state()).pads.items.length === n, forms.join(' '));
 
+    // ================= what the phone remote gives without a key: the page and what a phone's Home screen asks for =================
+    // What the phone remote gives without a token for a phone's Home screen (the app's name and its icon) is the phone
+    // remote's alone. It passes that server's gate: a website and a browser add-on are refused there as well, also as a
+    // picture or a manifest inside their own page. TalkMix's main server has no such address, and what is given holds
+    // nothing of this PC, the deck, the window's key or the pairing code.
+    const phoneGet = (p, headers) => new Promise(resolve => {
+      const q = http.request({ host: '127.0.0.1', port: PPORT, method: 'GET', path: p, headers: Object.assign({}, headers), agent: false }, res => { const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('latin1'), corp: res.headers['cross-origin-resource-policy'] })); });
+      q.on('error', () => resolve({ status: 0, text: '' })); q.setTimeout(2000, () => { q.destroy(); resolve({ status: 0, text: '' }); }); q.end();
+    });
+    const homeBad = [];
+    for (const p of ['/app.webmanifest', '/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png']) {
+      const plain = await phoneGet(p);
+      if (plain.status !== 200 || plain.corp !== 'same-origin' || plain.text.length < 300 || PRIVATE.test(plain.text) || plain.text.includes(code) || plain.text.includes(win.key) || plain.text.includes(cookieValue)) homeBad.push(p + ' as a phone asks for it: ' + plain.status);
+      for (const [who, h] of [['a website (its Origin)', { Origin: 'https://evil.example' }], ['a browser add-on (its Origin)', EXT], ['TalkMix\'s own page (its Origin)', { Origin: base }], ['a picture in a web page', tag('image')], ['the manifest of a web page', tag('manifest')],
+        ['a page of a neighbouring site', tag('image', 'same-site')], ['a wrong Host name', { Host: 'evil.example:' + PPORT }], ['the main server\'s own name', { Host: '127.0.0.1:' + PORT }]]) { const x = await phoneGet(p, h); if (x.status !== 403) homeBad.push(p + ' for ' + who + ': ' + x.status); }
+      const main = await get(p), mainTyped = await get(p, TYPED);
+      if (main.status === 200 || mainTyped.status === 200) homeBad.push(p + ' on the main server: ' + main.status + ' ' + mainTyped.status);
+    }
+    check('the phone remote\'s manifest and icon (given without a token, for a phone\'s Home screen): a website, a browser add-on and TalkMix\'s own page are refused them, also as a picture or a manifest of their page; the main server has no such address; and they hold no path, device, phone, address, code or key', homeBad.length === 0, homeBad.join(' | '));
+    // A website cannot use them to find out that TalkMix is here either. To a plain http address on the home network a
+    // browser sends no "this comes from another site" mark, so the refusals above do not happen there. What does: every
+    // reply of the phone remote (the page, these five, "not found", "not paired", "forbidden") tells the browser not to
+    // hand it to another website. So to such a site an address that exists looks like one that does not.
+    const corpBad = [];
+    for (const [p, h, want] of [['/', {}, 200], ['/icon-192.png', {}, 200], ['/app.webmanifest', {}, 200], ['/nope', {}, 404], ['/icon-256.png', {}, 404], ['/deck', {}, 401], ['/', { Origin: 'https://evil.example' }, 403], ['/icon-192.png', tag('image'), 403]]) {
+      const x = await phoneGet(p, h);
+      if (x.status !== want || x.corp !== 'same-origin') corpBad.push(p + ' ' + x.status + ' ' + x.corp);
+    }
+    check('the phone remote: every reply, also "not found", "not paired" and "forbidden", tells the browser not to hand it to another website (Cross-Origin-Resource-Policy: same-origin), so a website cannot tell the Home screen\'s addresses from ones that do not exist', corpBad.length === 0, corpBad.join(' | '));
+
     // ================= the sound of a program =================
     const t = [];
     t.push(await askTap('firefox', {}));                                   // 0: switched off, no key
@@ -586,6 +616,12 @@ const dropped = (p, more) => new Promise(res => {
     const readme = fs.readFileSync(path.join(path.dirname(SERVER), 'README.md'), 'utf8');
     check('README.md, "Safety and privacy": it says plainly what a program on this PC, and an add-on with access to TalkMix\'s address, can do', /Any program running on this PC can control TalkMix completely/.test(readme) && /does not protect against programs you have installed/.test(readme) &&
       /given access to 127\.0\.0\.1 \(as TalkMix's own add-on has\) or to all websites can get round it/.test(readme));
+
+    // A package is never made without a file that server.js loads: else the program in it would start with a part missing.
+    // (helper\pack.js is not run here, only its list is read.)
+    const packList = (fs.readFileSync(path.join(path.dirname(SERVER), 'helper', 'pack.js'), 'utf8').match(/const MUST_HAVE = \[([^\]]*)\]/) || ['', ''])[1].match(/[^',\s][^',]*/g) || [];
+    const loads = [...new Set([...serverSrc.matchAll(/require\('\.\/([^']+)'\)/g)].map(m => m[1]))].map(m => fs.existsSync(path.join(path.dirname(SERVER), m + '.js')) ? m + '.js' : m + '/index.js').concat('server.js', 'phone/page.html');
+    check('helper/pack.js makes no package without a file of TalkMix\'s own that server.js loads (' + loads.join(', ') + ')', loads.length >= 5 && loads.every(f => packList.includes(f)), 'its list: ' + packList.join(', '));
 
     // ================= nothing real =================
     const real = execFileSync('powershell', ['-NoProfile', '-Command', `@(Get-CimInstance Win32_Process -Filter "Name='tmhelper.exe' AND ParentProcessId=${server.pid}").Count`], { windowsHide: true }).toString().trim();

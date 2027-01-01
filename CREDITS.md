@@ -15,7 +15,7 @@ The sounds and songs a new TalkMix starts with (8 sounds for the pads and 3 song
 
 ## Node.js in the ready-made download
 
-The repository holds no copy of Node.js. The ready-made download (the zip made by `helper\pack.js`) does: the folder `node` in it holds `node.exe`, the unchanged program from nodejs.org, so that TalkMix starts without Node.js being installed.
+The repository holds no copy of Node.js. The ready-made download (the zip made by `helper\pack.js`) does, and so does the installer, which holds that zip: the folder `node` in it holds `node.exe`, the unchanged program from nodejs.org, so that TalkMix starts without Node.js being installed.
 
 - Node.js is made by the Node.js contributors and the OpenJS Foundation. It is a separate program and not part of TalkMix.
 - It comes under its own licence, not under TalkMix's. The licence text is `node\LICENSE` in the download. It also names the other software that is built into Node.js.
